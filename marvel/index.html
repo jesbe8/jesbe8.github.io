@@ -68,6 +68,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .tag{height:30px;padding:0 11px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--muted);font-size:.78rem;display:inline-flex;align-items:center;gap:6px}
 .tag i{width:8px;height:8px;border-radius:50%;background:var(--c)}
 .tag.on{background:var(--gold-grad);color:#1c1406;border-color:transparent;font-weight:600}
+.stale{margin:-4px 0 12px;font-size:.78rem;color:var(--gold);text-align:center}
 .next{margin-bottom:14px;padding:14px;border-radius:14px;background:#1a1712 center/cover no-repeat;border:1px solid rgba(232,189,98,.4);font-size:.92rem;cursor:pointer}
 .next b{color:var(--gold)}
 .provs{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
@@ -94,6 +95,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 </div>
 
 <div id="main" class="hidden">
+<div id="stale"></div>
 <div id="next"></div>
 <div id="cur"></div>
 <div class="tools"><input id="search" type="search" placeholder="Titel suchen …" autocomplete="off"><button id="filterBtn" class="chip on" type="button">Nur offene</button></div>
@@ -147,6 +149,19 @@ if(Array.isArray(p))p.forEach(function(x){h+=x[1]?'<img loading="lazy" alt="'+es
 if(!h&&it[9])h='<span class="prov-chip">nur Kauf/Leihe</span>';
 return h?'<div class="provs">'+h+'</div>':'';
 }
+/* heute erscheinende Folgen (deutsches Datum vom PC), noch nicht gesehen */
+function todayHtml(items){
+var d=new Date(),iso=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+var out=[],first='';
+(list.eps||[]).forEach(function(e){
+if(e[1]!==iso)return;
+var it=null;items.forEach(function(x){if(x[0]===e[0])it=x;});
+if(!it||e[2]-(it[6]||1)+1<=seenOf(it))return;
+if(!first)first=e[0];
+out.push(esc(e[0])+' – Folge '+e[2]);
+});
+return out.length?'<div class="next" data-s="'+esc(first)+'">📺 <b>Heute neu:</b> '+out.join(', ')+'</div>':'';
+}
 /* nächster Release (noch nicht gesehen, ab heute) */
 function nextHtml(items){
 var t0=new Date();t0=new Date(t0.getFullYear(),t0.getMonth(),t0.getDate()).getTime();
@@ -174,7 +189,8 @@ if(!token){$('setup').classList.remove('hidden');$('main').classList.add('hidden
 $('setup').classList.add('hidden');$('main').classList.remove('hidden');
 if(!list){$('list').innerHTML='<div class="empty">Lade deine Liste …</div>';$('cur').innerHTML='';return;}
 var items=list.items||[];
-$('next').innerHTML=nextHtml(items);
+$('next').innerHTML=todayHtml(items)+nextHtml(items);
+$('stale').innerHTML=list.at&&Date.now()-list.at>3*864e5?'<div class="stale">⚠ Stand vom PC: '+esc(new Date(list.at).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}))+' – für neue Termine und Cover den Tracker am PC starten</div>':'';
 var ct=currentTitle();
 var cur=null;items.forEach(function(it){if(it[0]===ct)cur=it;});
 if(cur){

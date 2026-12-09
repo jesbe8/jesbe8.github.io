@@ -63,6 +63,11 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .toast{position:fixed;left:14px;right:14px;justify-content:space-between;bottom:max(20px,env(safe-area-inset-bottom));background:rgba(30,30,38,.96);border:1px solid var(--line);padding:10px 14px;border-radius:12px;font-size:.85rem;display:flex;gap:12px;align-items:center;max-width:calc(100% - 28px);z-index:9}
 .toast button{background:var(--gold-grad);color:#1c1406;border-radius:8px;padding:6px 10px;font-weight:600;font-size:.8rem}
 .empty{color:var(--muted);text-align:center;padding:20px 0}
+.tagbar{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 12px}
+.tagbar:empty{display:none}
+.tag{height:30px;padding:0 11px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--muted);font-size:.78rem;display:inline-flex;align-items:center;gap:6px}
+.tag i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.tag.on{background:var(--gold-grad);color:#1c1406;border-color:transparent;font-weight:600}
 .next{margin-bottom:14px;padding:14px;border-radius:14px;background:#1a1712 center/cover no-repeat;border:1px solid rgba(232,189,98,.4);font-size:.92rem;cursor:pointer}
 .next b{color:var(--gold)}
 .provs{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
@@ -92,6 +97,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 <div id="next"></div>
 <div id="cur"></div>
 <div class="tools"><input id="search" type="search" placeholder="Titel suchen …" autocomplete="off"><button id="filterBtn" class="chip on" type="button">Nur offene</button></div>
+<div id="tagBar" class="tagbar"></div>
 <div id="list"></div>
 <div class="foot"><div id="footInfo"></div><button id="resetKey" type="button">Schlüssel ändern</button><div>Bilder: TMDB</div></div>
 </div>
@@ -107,6 +113,7 @@ var list=lsJson('list',null);
 var pending=lsJson('pending',[]);
 var sent=lsJson('sent',[]);
 var curLocal=lsJson('cur',null);
+var tagSel=lsJson('tags',[]);
 var showAll=false,busy=false,again=false,lastOk=0,offline=false;
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -176,15 +183,21 @@ var film=cur[1]<=1;
 $('cur').innerHTML='<div class="cur">'+poster(cur[3],'w185')+'<div class="cur-body"><span class="eyebrow">Aktueller Titel</span><div class="cur-title">'+esc(cur[0])+'</div><div class="cur-next">'+esc(epLabel(cur,s))+' · '+s+'/'+cur[1]+'</div>'+provHtml(cur)+'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="cur-btns"><button class="minus" type="button" data-t="'+esc(cur[0])+'" data-d="-1" aria-label="Eine zurück">−</button><button class="big" type="button" data-t="'+esc(cur[0])+'" data-d="1"'+(s>=cur[1]?' disabled style="opacity:.45"':'')+'>'+(film?'✓ Gesehen':'+1 Folge gesehen')+'</button></div></div></div>';
 }else $('cur').innerHTML='';
 var q=$('search').value.trim().toLowerCase();
+/* Tag-Filter (wie am PC: mindestens einer der gewählten Tags) */
+var used={};items.forEach(function(it){(it[10]||[]).forEach(function(g){used[g]=1;});});
+var tags=(list.tags||[]).filter(function(g){return used[g[0]];});
+tagSel=tagSel.filter(function(n){return tags.some(function(g){return g[0]===n;});});
+$('tagBar').innerHTML=tags.map(function(g){var col=/^#[0-9a-fA-F]{3,8}$/.test(g[1])?g[1]:'#888';return '<button type="button" class="tag'+(tagSel.indexOf(g[0])>=0?' on':'')+'" data-tag="'+esc(g[0])+'" style="--c:'+col+'"><i></i>'+esc(g[0])+'</button>';}).join('');
 var h='';
 items.forEach(function(it){
 var s=seenOf(it),done=s>=it[1];
+if(tagSel.length&&!tagSel.some(function(g){return (it[10]||[]).indexOf(g)>=0;}))return;
 if(q){if(it[0].toLowerCase().indexOf(q)<0)return;}
 else{if(!showAll&&done)return;if(cur&&it[0]===cur[0])return;}
 var sub=done?'✓ Fertig':(it[4]&&it[7]?'Erscheint '+esc(it[4]):s+'/'+it[1]+(it[1]>1?' · '+esc(epLabel(it,s).replace('Als Nächstes: ','')):''));
 h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+'">'+poster(it[3],'w92')+'<div class="row-body"><div class="row-title">'+esc(it[0])+'</div><div class="row-sub">'+sub+'</div>'+provHtml(it)+'<div class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></div></div><div class="row-btns">'+(s>0?'<button type="button" data-t="'+esc(it[0])+'" data-d="-1" aria-label="Eine zurück">−</button>':'')+(done?'':'<button class="plus" type="button" data-t="'+esc(it[0])+'" data-d="1" aria-label="Gesehen">+</button>')+'</div></div>';
 });
-$('list').innerHTML=h||'<div class="empty">'+(q?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
+$('list').innerHTML=h||'<div class="empty">'+(q||tagSel.length?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
 var wait=openEvents().length;
 $('footInfo').innerHTML='Stand vom PC: '+esc(when(list.at))+(wait?' · '+wait+(wait===1?' Häkchen wartet':' Häkchen warten')+' auf den nächsten Tracker-Start am PC':'');
 }
@@ -285,6 +298,8 @@ if(openEvents().length&&!confirm('Es warten noch Häkchen auf den PC. Trotzdem d
 token='';gist='';ls('token',null);ls('gist',null);render();
 };
 document.addEventListener('click',function(e){
+var tb=e.target.closest('button[data-tag]');
+if(tb){var tn=tb.getAttribute('data-tag'),k=tagSel.indexOf(tn);if(k>=0)tagSel.splice(k,1);else tagSel.push(tn);ls('tags',JSON.stringify(tagSel));render();return;}
 var nb=e.target.closest('.next');
 if(nb){$('search').value=nb.getAttribute('data-s');render();window.scrollTo(0,0);return;}
 var b=e.target.closest('button[data-t]');

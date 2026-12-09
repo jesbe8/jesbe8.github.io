@@ -49,6 +49,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .row.done .bar i{background:var(--green)}
 .row-btns{display:flex;gap:6px}
 .row-btns button{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.08);font-size:1.1rem}
+.row-btns .rw{font-size:1.15rem;color:var(--muted)}
 .row-btns .plus{background:var(--gold-grad);color:#1c1406;font-weight:700}
 .row.soon .row-btns .plus{background:rgba(255,255,255,.08);color:var(--muted)}
 .foot{margin-top:18px;color:var(--faint);font-size:.72rem;text-align:center;line-height:1.6}
@@ -136,7 +137,7 @@ function ackSet(){var s={};((list&&list.ack)||[]).forEach(function(id){s[id]=1;}
 function openEvents(){var a=ackSet();return sent.concat(pending).filter(function(e){return !a[e.id];});}
 function seenOf(it){
 var n=it[2];
-openEvents().forEach(function(e){if(e.t===it[0])n+=e.d;});
+openEvents().forEach(function(e){if(e.t!==it[0])return;if(e.r===1)n=0;else if(e.r===-1)n=it[1];else n=Math.max(0,Math.min(it[1],n+e.d));});
 return Math.max(0,Math.min(it[1],n));
 }
 function currentTitle(){
@@ -211,7 +212,7 @@ if(tagSel.length&&!tagSel.some(function(g){return (it[10]||[]).indexOf(g)>=0;}))
 if(q){if(it[0].toLowerCase().indexOf(q)<0)return;}
 else{if(!showAll&&done)return;if(cur&&it[0]===cur[0])return;}
 var sub=done?'✓ Fertig':(it[4]&&it[7]?'Erscheint '+esc(it[4]):s+'/'+it[1]+(it[1]>1?' · '+esc(epLabel(it,s).replace('Als Nächstes: ','')):''));
-h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+'">'+poster(it[3],'w92')+'<div class="row-body"><div class="row-title">'+esc(it[0])+'</div><div class="row-sub">'+sub+'</div>'+provHtml(it)+'<div class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></div></div><div class="row-btns">'+(s>0?'<button type="button" data-t="'+esc(it[0])+'" data-d="-1" aria-label="Eine zurück">−</button>':'')+(done?'':'<button class="plus" type="button" data-t="'+esc(it[0])+'" data-d="1" aria-label="Gesehen">+</button>')+'</div></div>';
+h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+'">'+poster(it[3],'w92')+'<div class="row-body"><div class="row-title">'+esc(it[0])+'</div><div class="row-sub">'+sub+'</div>'+provHtml(it)+'<div class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></div></div><div class="row-btns">'+(done?'<button class="rw" type="button" data-t="'+esc(it[0])+'" data-r="1" title="Nochmal schauen" aria-label="Nochmal schauen">↻</button>':'')+(s>0?'<button type="button" data-t="'+esc(it[0])+'" data-d="-1" aria-label="Eine zurück">−</button>':'')+(done?'':'<button class="plus" type="button" data-t="'+esc(it[0])+'" data-d="1" aria-label="Gesehen">+</button>')+'</div></div>';
 });
 $('list').innerHTML=h||'<div class="empty">'+(q||tagSel.length?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
 var wait=openEvents().length;
@@ -240,6 +241,21 @@ $('toast').classList.remove('hidden');
 clearTimeout(toastTimer);toastTimer=setTimeout(function(){$('toast').classList.add('hidden');},5000);
 flush();
 }
+/* ↻ Nochmal schauen (wie am PC): Fortschritt auf 0, der PC zählt den Durchgang mit */
+function rewatch(t){
+var it=null;(list.items||[]).forEach(function(x){if(x[0]===t)it=x;});
+if(!it||seenOf(it)<it[1])return;
+if(!confirm('„'+t+'“ nochmal schauen?\n\nDer Fortschritt wird auf 0 gesetzt, der PC merkt sich den Durchgang. Die Tagesstatistik bleibt unverändert.'))return;
+var ev={id:newId(),t:t,r:1,ts:Date.now()};
+pending.push(ev);
+saveLocal();
+render();
+undoEv=ev;
+$('toastText').textContent='↻ Nochmal schauen: '+t;
+$('toast').classList.remove('hidden');
+clearTimeout(toastTimer);toastTimer=setTimeout(function(){$('toast').classList.add('hidden');},5000);
+flush();
+}
 function undo(){
 if(!undoEv)return;
 var ev=undoEv;undoEv=null;
@@ -247,7 +263,7 @@ $('toast').classList.add('hidden');
 var k=pending.indexOf(ev);
 if(k>=0){pending.splice(k,1);saveLocal();render();return;}
 /* schon gesendet → Gegenbuchung */
-pending.push({id:newId(),t:ev.t,d:-ev.d,ts:Date.now()});
+pending.push(ev.r?{id:newId(),t:ev.t,r:-ev.r,ts:Date.now()}:{id:newId(),t:ev.t,d:-ev.d,ts:Date.now()});
 saveLocal();render();flush();
 }
 /* Abgleich: Liste vom PC holen, eigene Häkchen in den Speicher schreiben (vom PC übernommene werden dabei aufgeräumt) */
@@ -319,7 +335,7 @@ if(tb){var tn=tb.getAttribute('data-tag'),k=tagSel.indexOf(tn);if(k>=0)tagSel.sp
 var nb=e.target.closest('.next');
 if(nb){$('search').value=nb.getAttribute('data-s');render();window.scrollTo(0,0);return;}
 var b=e.target.closest('button[data-t]');
-if(b)tap(b.getAttribute('data-t'),Number(b.getAttribute('data-d')));
+if(b){if(b.hasAttribute('data-r'))rewatch(b.getAttribute('data-t'));else tap(b.getAttribute('data-t'),Number(b.getAttribute('data-d')));}
 });
 $('toastUndo').onclick=undo;
 $('filterBtn').onclick=function(){showAll=!showAll;this.classList.toggle('on',!showAll);render();};

@@ -54,6 +54,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .row-btns .rw{font-size:1.15rem;color:var(--muted)}
 .row-btns .cur-set{font-size:.85rem}
 .row-body[data-ep]{cursor:pointer}
+.sched{font-size:.72rem;color:var(--gold);margin-top:2px}
 .ep-hint{color:var(--gold);margin-left:4px}
 .ep-toggle{margin-left:6px;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--muted);font-size:.75rem}
 .ep-toggle.on{background:var(--gold-grad);color:#1a1408}
@@ -239,6 +240,20 @@ if(seen>=it[1])return 'Fertig ('+it[1]+' Folgen)';
 var e=(it[6]||1)+seen;
 return 'Als Nächstes: '+(it[5]?'S'+it[5]+'E'+e:'Folge '+e);
 }
+/* kommende Folgentermine einer Serie (list.eps, deutsches Datum), wie am PC: „📅 F5: Sa., 20.12. · F6: …“ (max. 3, nur ungesehene) */
+function schedHtml(it,s){
+if(it[1]<=1||s>=it[1])return '';
+var d=new Date(),today=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+var last=(it[6]||1)+s-1;
+var l=(list.eps||[]).filter(function(e){return e[0]===it[0]&&e[1]>=today&&e[2]>last;}).sort(function(a,b){return a[1]<b[1]?-1:a[1]>b[1]?1:a[2]-b[2];}).slice(0,3);
+if(!l.length)return '';
+var tm=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);
+var tmIso=tm.getFullYear()+'-'+String(tm.getMonth()+1).padStart(2,'0')+'-'+String(tm.getDate()).padStart(2,'0');
+return '<div class="sched">📅 '+l.map(function(e){
+var p=e[1].split('-'),lab=e[1]===today?'heute':e[1]===tmIso?'morgen':new Date(+p[0],+p[1]-1,+p[2]).toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'});
+return 'F'+e[2]+': '+esc(lab);
+}).join(' · ')+'</div>';
+}
 /* Name der nächsten Folge aus der Folgenliste (Feld 14) */
 function nextEpName(it,seen){var l=it[14];return Array.isArray(l)&&l[seen]&&l[seen][1]?l[seen][1]:'';}
 /* aufklappbare Folgenliste: Tipp = bis hier gesehen, Tipp auf die zuletzt gesehene = eine zurück */
@@ -284,6 +299,30 @@ return c.match(u,{ignoreVary:true}).then(function(hit){if(hit)return;return fetc
 return Promise.all([next(),next(),next(),next()]);
 }).then(function(){ls('imgwarm',String(Date.now()));}).catch(function(){}).then(function(){warmBusy=false;});
 }
+/* Zugang für die Hintergrund-Aktualisierung im Speicher der App ablegen (bleibt wie der Schlüssel nur auf diesem Handy) */
+function bgConfUrl(n){return location.origin+location.pathname.replace(/[^\/]*$/,'')+n;}
+function saveBgConf(){
+if(!('caches' in window))return;
+caches.open('marvel-conf').then(function(c){
+if(token&&gist)return c.put(bgConfUrl('__conf'),new Response(JSON.stringify({token:token,gist:gist,api:API}),{headers:{'Content-Type':'application/json'}}));
+return Promise.all([c.delete(bgConfUrl('__conf')),c.delete(bgConfUrl('__list'))]);
+}).catch(function(){});
+}
+/* im Hintergrund geholte Liste übernehmen, wenn sie neuer ist als die gespeicherte */
+function useBgList(){
+if(!('caches' in window)||!token)return Promise.resolve();
+return caches.open('marvel-conf').then(function(c){return c.match(bgConfUrl('__list'));}).then(function(r){return r?r.json():null;}).then(function(l){
+if(l&&l.items&&(!list||(l.at||0)>(list.at||0))){list=l;ls('list',JSON.stringify(list));render();}
+}).catch(function(){});
+}
+/* bei Android-Chrome (installierte App) um Aktualisierung etwa alle 6 Std. bitten – ohne Rückfrage, Android entscheidet selbst */
+function registerBgSync(){
+if(!token||!navigator.serviceWorker)return;
+navigator.serviceWorker.ready.then(function(reg){
+if(!reg.periodicSync||!navigator.permissions)return;
+return navigator.permissions.query({name:'periodic-background-sync'}).then(function(p){if(p.state==='granted')return reg.periodicSync.register('mt-refresh',{minInterval:6*3600e3});});
+}).catch(function(){});
+}
 function epTap(t,k){
 var it=null;(list.items||[]).forEach(function(x){if(x[0]===t)it=x;});
 if(!it)return;
@@ -315,7 +354,7 @@ var cur=null;items.forEach(function(it){if(it[0]===ct)cur=it;});
 if(cur){
 var s=seenOf(cur),pct=Math.round(s/cur[1]*100);
 var film=cur[1]<=1;
-$('cur').innerHTML='<div class="cur">'+poster(cur[3],'w185')+'<div class="cur-body"><span class="eyebrow">Aktueller Titel</span><div class="cur-title">'+esc(cur[0])+'</div><div class="cur-next">'+esc(epLabel(cur,s))+(nextEpName(cur,s)?' – '+esc(nextEpName(cur,s)):'')+' · '+s+'/'+cur[1]+(Array.isArray(cur[14])?' <button type="button" class="ep-toggle'+(openEp[cur[0]]?' on':'')+'" data-ep="'+esc(cur[0])+'">☰ Folgen</button>':'')+'</div>'+provHtml(cur)+'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="cur-btns"><button class="minus" type="button" data-t="'+esc(cur[0])+'" data-d="-1" aria-label="Eine zurück">−</button><button class="big" type="button" data-t="'+esc(cur[0])+'" data-d="1"'+(s>=cur[1]?' disabled style="opacity:.45"':'')+'>'+(film?'✓ Gesehen':'+1 Folge gesehen')+'</button></div></div></div>'+epListHtml(cur,s);
+$('cur').innerHTML='<div class="cur">'+poster(cur[3],'w185')+'<div class="cur-body"><span class="eyebrow">Aktueller Titel</span><div class="cur-title">'+esc(cur[0])+'</div><div class="cur-next">'+esc(epLabel(cur,s))+(nextEpName(cur,s)?' – '+esc(nextEpName(cur,s)):'')+' · '+s+'/'+cur[1]+(Array.isArray(cur[14])?' <button type="button" class="ep-toggle'+(openEp[cur[0]]?' on':'')+'" data-ep="'+esc(cur[0])+'">☰ Folgen</button>':'')+'</div>'+schedHtml(cur,s)+provHtml(cur)+'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="cur-btns"><button class="minus" type="button" data-t="'+esc(cur[0])+'" data-d="-1" aria-label="Eine zurück">−</button><button class="big" type="button" data-t="'+esc(cur[0])+'" data-d="1"'+(s>=cur[1]?' disabled style="opacity:.45"':'')+'>'+(film?'✓ Gesehen':'+1 Folge gesehen')+'</button></div></div></div>'+epListHtml(cur,s);
 }else $('cur').innerHTML='';
 var q=$('search').value.trim().toLowerCase();
 /* Tag-Filter (wie am PC: mindestens einer der gewählten Tags) */
@@ -339,7 +378,7 @@ var isCur=cur&&it[0]===cur[0];
 var sub=done?'✓ Fertig':(it[4]&&it[7]?'Erscheint '+esc(it[4]):s+'/'+it[1]+(it[1]>1?' · '+esc(epLabel(it,s).replace('Als Nächstes: ','')):''));
 if(relOn){var yr=String(it[12]||'9999').slice(0,4);yr=yr==='9999'?'Termin offen':yr;if(yr!==lastY){h+='<div class="divider">'+yr+'</div>';lastY=yr;}}
 if(gridMode){h+='<button type="button" class="tile'+(done?' done':'')+(isCur?' cur-tile':'')+'" data-open="'+esc(it[0])+'">'+poster(it[3],'w185')+'<span class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></span><span class="tile-t">'+esc(it[0])+'</span></button>';return;}
-h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+(isCur?' cur-row':'')+'">'+poster(it[3],'w92')+'<div class="row-body"'+(Array.isArray(it[14])?' data-ep="'+esc(it[0])+'"':'')+'><div class="row-title">'+esc(it[0])+'</div><div class="row-sub">'+sub+(Array.isArray(it[14])?' <span class="ep-hint">'+(openEp[it[0]]?'▴':'☰')+'</span>':'')+'</div>'+provHtml(it)+'<div class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></div></div><div class="row-btns">'+(done?'<button class="rw" type="button" data-t="'+esc(it[0])+'" data-r="1" title="Nochmal schauen" aria-label="Nochmal schauen">↻</button>':'')+(!done&&!isCur?'<button class="rw cur-set" type="button" data-c="'+esc(it[0])+'" title="Als aktuellen Titel setzen" aria-label="Als aktuellen Titel setzen">▶</button>':'')+(s>0?'<button type="button" data-t="'+esc(it[0])+'" data-d="-1" aria-label="Eine zurück">−</button>':'')+(done?'':'<button class="plus" type="button" data-t="'+esc(it[0])+'" data-d="1" aria-label="Gesehen">+</button>')+'</div></div>'+epListHtml(it,s);
+h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+(isCur?' cur-row':'')+'">'+poster(it[3],'w92')+'<div class="row-body"'+(Array.isArray(it[14])?' data-ep="'+esc(it[0])+'"':'')+'><div class="row-title">'+esc(it[0])+'</div><div class="row-sub">'+sub+(Array.isArray(it[14])?' <span class="ep-hint">'+(openEp[it[0]]?'▴':'☰')+'</span>':'')+'</div>'+schedHtml(it,s)+provHtml(it)+'<div class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></div></div><div class="row-btns">'+(done?'<button class="rw" type="button" data-t="'+esc(it[0])+'" data-r="1" title="Nochmal schauen" aria-label="Nochmal schauen">↻</button>':'')+(!done&&!isCur?'<button class="rw cur-set" type="button" data-c="'+esc(it[0])+'" title="Als aktuellen Titel setzen" aria-label="Als aktuellen Titel setzen">▶</button>':'')+(s>0?'<button type="button" data-t="'+esc(it[0])+'" data-d="-1" aria-label="Eine zurück">−</button>':'')+(done?'':'<button class="plus" type="button" data-t="'+esc(it[0])+'" data-d="1" aria-label="Gesehen">+</button>')+'</div></div>'+epListHtml(it,s);
 });
 if(h&&gridMode)h='<div class="grid">'+h+'</div>';
 $('list').innerHTML=h||'<div class="empty">'+(q||tagSel.length||readyOnly?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
@@ -473,14 +512,14 @@ var v=$('tokenInput').value.trim();
 if(!v){$('setupMsg').textContent='Bitte den Schlüssel einfügen.';return;}
 token=v;gist='';
 $('setupMsg').textContent='Prüfe …';
-findGist().then(function(){ls('token',token);$('setupMsg').textContent='';render();flush();}).catch(function(e){
+findGist().then(function(){ls('token',token);$('setupMsg').textContent='';saveBgConf();registerBgSync();render();flush();}).catch(function(e){
 token='';
 $('setupMsg').textContent=e.message==='KEY'?'GitHub hat den Schlüssel abgelehnt – bitte neu kopieren.':e.message==='NOGIST'?'Kein Tracker-Speicher gefunden. Bitte zuerst am PC im Tracker „📱 Handy verbinden“ ausführen – mit demselben GitHub-Konto.':'Keine Verbindung – bitte Internet prüfen.';
 });
 };
 $('resetKey').onclick=function(){
 if(openEvents().length&&!confirm('Es warten noch Häkchen auf den PC. Trotzdem den Schlüssel ändern? Die Häkchen bleiben erhalten.'))return;
-token='';gist='';ls('token',null);ls('gist',null);render();
+token='';gist='';ls('token',null);ls('gist',null);saveBgConf();render();
 };
 document.addEventListener('click',function(e){
 if(e.target.closest('button[data-len]')){sortMode=sortMode==='len'?'':'len';ls('sort',sortMode||null);render();return;}
@@ -511,6 +550,7 @@ render();
 runShortcut();
 if(token)flush();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+if(token){saveBgConf();useBgList();registerBgSync();}
 </script>
 </body>
 </html>

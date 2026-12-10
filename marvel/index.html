@@ -53,6 +53,21 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .row-btns button{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.08);font-size:1.1rem}
 .row-btns .rw{font-size:1.15rem;color:var(--muted)}
 .row-btns .cur-set{font-size:.85rem}
+.row-body[data-ep]{cursor:pointer}
+.ep-hint{color:var(--gold);margin-left:4px}
+.ep-toggle{margin-left:6px;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--muted);font-size:.75rem}
+.ep-toggle.on{background:var(--gold-grad);color:#1a1408}
+.eps{margin:-4px 0 10px;padding:6px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.ep{display:flex;align-items:center;gap:8px;width:100%;padding:8px 6px;background:none;border-radius:8px;text-align:left;color:var(--text);font-size:.8rem}
+.ep+.ep{border-top:1px solid var(--line)}
+.ep i{width:18px;flex:none;font-style:normal;color:var(--green);text-align:center}
+.ep b{flex:none;min-width:44px;color:var(--muted);font-weight:600}
+.ep span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ep em{flex:none;font-style:normal;color:var(--faint);font-size:.72rem}
+.ep.seen span{color:var(--muted)}
+.ep.nx{background:rgba(232,189,98,.1)}
+.ep.nx b{color:var(--gold)}
+.ep.fut{opacity:.5}
 .row-btns .plus{background:var(--gold-grad);color:#1c1406;font-weight:700}
 .row.soon .row-btns .plus{background:rgba(255,255,255,.08);color:var(--muted)}
 .foot{margin-top:18px;color:var(--faint);font-size:.72rem;text-align:center;line-height:1.6}
@@ -140,6 +155,7 @@ var tagSel=lsJson('tags',[]);
 var readyOnly=ls('ready')==='1';
 var sortMode=ls('sort')||'';
 var gridMode=ls('grid')==='1';
+var openEp={};
 var showAll=false,busy=false,again=false,lastOk=0,offline=false;
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -223,6 +239,34 @@ if(seen>=it[1])return 'Fertig ('+it[1]+' Folgen)';
 var e=(it[6]||1)+seen;
 return 'Als Nächstes: '+(it[5]?'S'+it[5]+'E'+e:'Folge '+e);
 }
+/* Name der nächsten Folge aus der Folgenliste (Feld 14) */
+function nextEpName(it,seen){var l=it[14];return Array.isArray(l)&&l[seen]&&l[seen][1]?l[seen][1]:'';}
+/* aufklappbare Folgenliste: Tipp = bis hier gesehen, Tipp auf die zuletzt gesehene = eine zurück */
+function epListHtml(it,s){
+var l=it[14];
+if(!Array.isArray(l)||!openEp[it[0]])return '';
+var today=new Date();today=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+return '<div class="eps">'+l.map(function(r,k){var seen=k<s,fut=r[2]&&r[2]>today;var d=r[2]?r[2].slice(8,10)+'.'+r[2].slice(5,7)+'.'+r[2].slice(2,4):'';
+return '<button type="button" class="ep'+(seen?' seen':'')+(k===s?' nx':'')+(fut?' fut':'')+'" data-ept="'+esc(it[0])+'" data-k="'+(k+1)+'"><i>'+(seen?'✓':'')+'</i><b>'+esc(r[0])+'</b><span>'+esc(r[1]||'–')+'</span><em>'+esc(d)+'</em></button>';}).join('')+'</div>';
+}
+function epTap(t,k){
+var it=null;(list.items||[]).forEach(function(x){if(x[0]===t)it=x;});
+if(!it)return;
+var s=seenOf(it),target=k===s?k-1:k,d=target-s;
+if(!d)return;
+var ev={id:newId(),t:t,d:d,ts:Date.now()};
+pending.push(ev);
+if(target>=it[1])confetti();
+if(d>0&&target<it[1]){curLocal={t:t,ts:Date.now()};ls('cur',JSON.stringify(curLocal));}
+saveLocal();
+render();
+undoEv=ev;
+var lab=it[14]&&it[14][target-1]?it[14][target-1][0]:'';
+$('toastText').textContent=(target>0?'✓ Bis '+(lab||'Folge '+target)+' gesehen: ':'Zurückgesetzt: ')+t;
+$('toast').classList.remove('hidden');
+clearTimeout(toastTimer);toastTimer=setTimeout(function(){$('toast').classList.add('hidden');},5000);
+flush();
+}
 function render(){
 if(!token){$('setup').classList.remove('hidden');$('main').classList.add('hidden');setStatus('','Nicht verbunden');return;}
 $('setup').classList.add('hidden');$('main').classList.remove('hidden');
@@ -236,7 +280,7 @@ var cur=null;items.forEach(function(it){if(it[0]===ct)cur=it;});
 if(cur){
 var s=seenOf(cur),pct=Math.round(s/cur[1]*100);
 var film=cur[1]<=1;
-$('cur').innerHTML='<div class="cur">'+poster(cur[3],'w185')+'<div class="cur-body"><span class="eyebrow">Aktueller Titel</span><div class="cur-title">'+esc(cur[0])+'</div><div class="cur-next">'+esc(epLabel(cur,s))+' · '+s+'/'+cur[1]+'</div>'+provHtml(cur)+'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="cur-btns"><button class="minus" type="button" data-t="'+esc(cur[0])+'" data-d="-1" aria-label="Eine zurück">−</button><button class="big" type="button" data-t="'+esc(cur[0])+'" data-d="1"'+(s>=cur[1]?' disabled style="opacity:.45"':'')+'>'+(film?'✓ Gesehen':'+1 Folge gesehen')+'</button></div></div></div>';
+$('cur').innerHTML='<div class="cur">'+poster(cur[3],'w185')+'<div class="cur-body"><span class="eyebrow">Aktueller Titel</span><div class="cur-title">'+esc(cur[0])+'</div><div class="cur-next">'+esc(epLabel(cur,s))+(nextEpName(cur,s)?' – '+esc(nextEpName(cur,s)):'')+' · '+s+'/'+cur[1]+(Array.isArray(cur[14])?' <button type="button" class="ep-toggle'+(openEp[cur[0]]?' on':'')+'" data-ep="'+esc(cur[0])+'">☰ Folgen</button>':'')+'</div>'+provHtml(cur)+'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="cur-btns"><button class="minus" type="button" data-t="'+esc(cur[0])+'" data-d="-1" aria-label="Eine zurück">−</button><button class="big" type="button" data-t="'+esc(cur[0])+'" data-d="1"'+(s>=cur[1]?' disabled style="opacity:.45"':'')+'>'+(film?'✓ Gesehen':'+1 Folge gesehen')+'</button></div></div></div>'+epListHtml(cur,s);
 }else $('cur').innerHTML='';
 var q=$('search').value.trim().toLowerCase();
 /* Tag-Filter (wie am PC: mindestens einer der gewählten Tags) */
@@ -260,7 +304,7 @@ var isCur=cur&&it[0]===cur[0];
 var sub=done?'✓ Fertig':(it[4]&&it[7]?'Erscheint '+esc(it[4]):s+'/'+it[1]+(it[1]>1?' · '+esc(epLabel(it,s).replace('Als Nächstes: ','')):''));
 if(relOn){var yr=String(it[12]||'9999').slice(0,4);yr=yr==='9999'?'Termin offen':yr;if(yr!==lastY){h+='<div class="divider">'+yr+'</div>';lastY=yr;}}
 if(gridMode){h+='<button type="button" class="tile'+(done?' done':'')+(isCur?' cur-tile':'')+'" data-open="'+esc(it[0])+'">'+poster(it[3],'w185')+'<span class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></span><span class="tile-t">'+esc(it[0])+'</span></button>';return;}
-h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+(isCur?' cur-row':'')+'">'+poster(it[3],'w92')+'<div class="row-body"><div class="row-title">'+esc(it[0])+'</div><div class="row-sub">'+sub+'</div>'+provHtml(it)+'<div class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></div></div><div class="row-btns">'+(done?'<button class="rw" type="button" data-t="'+esc(it[0])+'" data-r="1" title="Nochmal schauen" aria-label="Nochmal schauen">↻</button>':'')+(!done&&!isCur?'<button class="rw cur-set" type="button" data-c="'+esc(it[0])+'" title="Als aktuellen Titel setzen" aria-label="Als aktuellen Titel setzen">▶</button>':'')+(s>0?'<button type="button" data-t="'+esc(it[0])+'" data-d="-1" aria-label="Eine zurück">−</button>':'')+(done?'':'<button class="plus" type="button" data-t="'+esc(it[0])+'" data-d="1" aria-label="Gesehen">+</button>')+'</div></div>';
+h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+(isCur?' cur-row':'')+'">'+poster(it[3],'w92')+'<div class="row-body"'+(Array.isArray(it[14])?' data-ep="'+esc(it[0])+'"':'')+'><div class="row-title">'+esc(it[0])+'</div><div class="row-sub">'+sub+(Array.isArray(it[14])?' <span class="ep-hint">'+(openEp[it[0]]?'▴':'☰')+'</span>':'')+'</div>'+provHtml(it)+'<div class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></div></div><div class="row-btns">'+(done?'<button class="rw" type="button" data-t="'+esc(it[0])+'" data-r="1" title="Nochmal schauen" aria-label="Nochmal schauen">↻</button>':'')+(!done&&!isCur?'<button class="rw cur-set" type="button" data-c="'+esc(it[0])+'" title="Als aktuellen Titel setzen" aria-label="Als aktuellen Titel setzen">▶</button>':'')+(s>0?'<button type="button" data-t="'+esc(it[0])+'" data-d="-1" aria-label="Eine zurück">−</button>':'')+(done?'':'<button class="plus" type="button" data-t="'+esc(it[0])+'" data-d="1" aria-label="Gesehen">+</button>')+'</div></div>'+epListHtml(it,s);
 });
 if(h&&gridMode)h='<div class="grid">'+h+'</div>';
 $('list').innerHTML=h||'<div class="empty">'+(q||tagSel.length||readyOnly?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
@@ -413,6 +457,10 @@ var tb=e.target.closest('button[data-tag]');
 if(tb){var tn=tb.getAttribute('data-tag'),k=tagSel.indexOf(tn);if(k>=0)tagSel.splice(k,1);else tagSel.push(tn);ls('tags',JSON.stringify(tagSel));render();return;}
 var nb=e.target.closest('.next');
 if(nb){$('search').value=nb.getAttribute('data-s');render();window.scrollTo(0,0);return;}
+var eb=e.target.closest('button[data-ept]');
+if(eb){epTap(eb.getAttribute('data-ept'),Number(eb.getAttribute('data-k')));return;}
+var et=e.target.closest('[data-ep]');
+if(et){var en=et.getAttribute('data-ep');if(openEp[en])delete openEp[en];else openEp[en]=1;render();return;}
 var cb=e.target.closest('button[data-c]');
 if(cb){setCur(cb.getAttribute('data-c'));return;}
 var b=e.target.closest('button[data-t]');

@@ -249,6 +249,41 @@ var today=new Date();today=today.getFullYear()+'-'+String(today.getMonth()+1).pa
 return '<div class="eps">'+l.map(function(r,k){var seen=k<s,fut=r[2]&&r[2]>today;var d=r[2]?r[2].slice(8,10)+'.'+r[2].slice(5,7)+'.'+r[2].slice(2,4):'';
 return '<button type="button" class="ep'+(seen?' seen':'')+(k===s?' nx':'')+(fut?' fut':'')+'" data-ept="'+esc(it[0])+'" data-k="'+(k+1)+'"><i>'+(seen?'✓':'')+'</i><b>'+esc(r[0])+'</b><span>'+esc(r[1]||'–')+'</span><em>'+esc(d)+'</em></button>';}).join('')+'</div>';
 }
+/* App-Kurzbefehle (?a=plus / ?a=ready): einmal ausführen, danach die Adresse bereinigen (Neuladen zählt nicht doppelt) */
+function runShortcut(){
+var m=location.search.match(/[?&]a=(plus|ready)/);
+if(!m)return;
+try{history.replaceState(null,'',location.pathname);}catch(e){}
+if(!token||!list)return;
+if(m[1]==='ready'){readyOnly=true;ls('ready','1');showAll=false;$('filterBtn').classList.add('on');render();window.scrollTo(0,0);return;}
+var t=currentTitle(),it=null;
+(list.items||[]).forEach(function(x){if(x[0]===t)it=x;});
+if(!it||seenOf(it)>=it[1]){$('toastText').textContent=it?'„'+t+'“ ist schon fertig':'Kein aktueller Titel gesetzt';$('toast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(function(){$('toast').classList.add('hidden');},4000);return;}
+tap(t,1);
+}
+/* Poster und Streaming-Logos der Liste vorab in den Zwischenspeicher legen, damit sie auch ohne Netz da sind
+   (höchstens einmal pro Stunde, nur fehlende, nicht im Datensparmodus) */
+var warmBusy=false;
+function warmImages(){
+if(warmBusy||!list||!('caches' in window)||!navigator.serviceWorker||!navigator.serviceWorker.controller)return;
+if(navigator.connection&&navigator.connection.saveData)return;
+if(Date.now()-(Number(ls('imgwarm'))||0)<3600e3)return;
+warmBusy=true;
+var B='https://image.tmdb.org/t/p/',seen={},urls=[];
+var add=function(u){if(!seen[u]){seen[u]=1;urls.push(u);}};
+(list.items||[]).forEach(function(it){if(it[3]){add(B+'w92'+it[3]);add(B+'w185'+it[3]);}if(Array.isArray(it[8]))it[8].forEach(function(x){if(x[1])add(B+'w92'+x[1]);});});
+(list.rel||[]).forEach(function(r){if(r[2])add(B+'w780'+r[2]);});
+urls=urls.slice(0,800);
+caches.open('marvel-img-v1').then(function(c){
+var i=0;
+function next(){
+if(i>=urls.length)return Promise.resolve();
+var u=urls[i++];
+return c.match(u,{ignoreVary:true}).then(function(hit){if(hit)return;return fetch(u,{mode:'cors'}).then(function(r){if(r.ok)return c.put(u,r);}).catch(function(){});}).then(next);
+}
+return Promise.all([next(),next(),next(),next()]);
+}).then(function(){ls('imgwarm',String(Date.now()));}).catch(function(){}).then(function(){warmBusy=false;});
+}
 function epTap(t,k){
 var it=null;(list.items||[]).forEach(function(x){if(x[0]===t)it=x;});
 if(!it)return;
@@ -413,6 +448,7 @@ sent=sent.concat(sending);
 saveLocal();
 lastOk=Date.now();offline=false;
 setStatus('ok','✓ Gespeichert');
+setTimeout(warmImages,1500);
 });
 }).catch(function(e){
 offline=true;
@@ -472,6 +508,7 @@ $('search').oninput=render;
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&token)flush();});
 window.addEventListener('online',function(){if(token)flush();});
 render();
+runShortcut();
 if(token)flush();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
 </script>

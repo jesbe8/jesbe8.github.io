@@ -1,6 +1,34 @@
 var C='marvel-page-v1',IC='marvel-img-v1';
 self.addEventListener('install',function(e){e.waitUntil(caches.open(C).then(function(c){return c.addAll(['./','./manifest.json','./icon.png']);}).catch(function(){}).then(function(){return self.skipWaiting();}));});
 self.addEventListener('activate',function(e){e.waitUntil(self.clients.claim());});
+/* Aktualisieren im Hintergrund (Android-Chrome, installierte App; Android bestimmt, wie oft): Liste vom PC holen und
+   als __list ablegen, die Seite übernimmt sie beim Öffnen, wenn sie neuer ist. Schlüssel/Speicher legt die Seite als __conf ab. */
+var CC='marvel-conf';
+function confUrl(n){return new URL(n,self.registration.scope).href;}
+function bgRefresh(){
+return caches.open(CC).then(function(c){return c.match(confUrl('__conf')).then(function(r){return r?r.json():null;}).then(function(conf){
+if(!conf||!conf.token||!conf.gist)return;
+return fetch((conf.api||'https://api.github.com')+'/gists/'+conf.gist,{headers:{'Accept':'application/vnd.github+json','Authorization':'token '+conf.token},cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(g){
+var f=g&&g.files&&g.files['marvel-tracker-list.json'];
+if(!f||!f.content)return;
+var list;try{list=JSON.parse(f.content);}catch(x){return;}
+return c.put(confUrl('__list'),new Response(f.content,{headers:{'Content-Type':'application/json'}})).then(function(){return bgWarm(list);});
+});
+});}).catch(function(){});
+}
+/* fehlende Poster der Liste gleich mit ablegen */
+function bgWarm(list){
+var B='https://image.tmdb.org/t/p/',urls=[],seen={};
+(list.items||[]).forEach(function(it){if(it[3])['w92','w185'].forEach(function(w){var u=B+w+it[3];if(!seen[u]){seen[u]=1;urls.push(u);}});});
+urls=urls.slice(0,800);
+return caches.open(IC).then(function(c){
+var i=0;
+function next(){if(i>=urls.length)return Promise.resolve();var u=urls[i++];return c.match(u,{ignoreVary:true}).then(function(hit){if(hit)return;return fetch(u,{mode:'cors'}).then(function(r){if(r.ok)return c.put(u,r);}).catch(function(){});}).then(next);}
+return Promise.all([next(),next(),next()]);
+});
+}
+self.addEventListener('periodicsync',function(e){if(e.tag==='mt-refresh')e.waitUntil(bgRefresh());});
+self.addEventListener('message',function(e){if(e.data==='mt-refresh')e.waitUntil(bgRefresh().then(function(){if(e.source)e.source.postMessage('mt-refreshed');}));});
 self.addEventListener('fetch',function(e){
 var req=e.request,u=new URL(req.url),scope=new URL(self.registration.scope);
 /* Poster/Logos von TMDB: erst Zwischenspeicher (Bilder ändern sich unter derselben Adresse nicht), sonst laden und merken */

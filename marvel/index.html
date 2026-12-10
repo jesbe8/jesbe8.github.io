@@ -114,6 +114,16 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .next b{color:var(--gold)}
 .provs{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
 .provs img{width:22px;height:22px;border-radius:6px;display:block}
+.provs{align-items:center}
+.lb-sep{width:1px;height:16px;background:rgba(255,255,255,.16);margin:0 4px}
+.lb{display:inline-flex;align-items:center;height:22px;padding:0 6px;border-radius:6px;background:#14181c}
+.lb-ask{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.6)}
+.lb-box{width:100%;max-width:340px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:20px;border-radius:18px;background:#16161c;border:1px solid rgba(255,255,255,.1)}
+.lb-box svg{width:54px;height:22px}
+.lb-box span{font-size:.85rem;color:var(--muted)}
+.lb-btns{display:flex;gap:8px;margin-top:6px}
+.lb-go{display:inline-flex;align-items:center;height:42px;padding:0 16px;border-radius:12px;background:#00a843;color:#fff;font-weight:700;text-decoration:none}
+.lb-no{height:42px;padding:0 16px;border-radius:12px;background:rgba(255,255,255,.08);color:#fff}
 .cur .provs img{width:28px;height:28px;border-radius:7px}
 .prov-chip{font-size:.68rem;color:var(--muted);padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.08)}
 </style>
@@ -193,7 +203,23 @@ function provHtml(it){
 var p=it[8],h='';
 if(Array.isArray(p))p.forEach(function(x){h+=x[1]?'<img loading="lazy" alt="'+esc(x[0])+'" title="Im Abo bei: '+esc(x[0])+'" src="https://image.tmdb.org/t/p/w92'+x[1]+'" onerror="this.style.display=\'none\'">':'<span class="prov-chip">'+esc(x[0])+'</span>';});
 if(!h&&it[9])h='<span class="prov-chip">nur Kauf/Leihe</span>';
-return h?'<div class="provs">'+h+'</div>':'';
+var u=lbUrl(it),lb=u?'<a class="lb" href="'+u+'" target="_blank" rel="noopener" aria-label="Bei Letterboxd öffnen">'+LBSVG+'</a>':'';
+return h||lb?'<div class="provs">'+h+(h&&lb?'<span class="lb-sep"></span>':'')+lb+'</div>':'';
+}
+/* Letterboxd (Feld 16 = Kennung vom PC): Logo bei den Streaming-Logos; Titel fertig → Frage, ob die App/Seite geöffnet werden soll */
+var LBSVG='<svg class="lb-dots" viewBox="0 0 34 14" width="30" height="12" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#ff8000"/><circle cx="17" cy="7" r="6" fill="#00e054"/><circle cx="27" cy="7" r="6" fill="#40bcf4"/></svg>';
+function lbUrl(it){return /^[a-z0-9][a-z0-9-]*$/.test(it[16]||'')?'https://letterboxd.com/film/'+it[16]+'/':'';}
+function lbAsk(it){
+var u=lbUrl(it);
+if(!u)return;
+setTimeout(function(){
+var old=$('lbAsk');if(old)old.remove();
+var d=document.createElement('div');
+d.id='lbAsk';d.className='lb-ask';
+d.innerHTML='<div class="lb-box">'+LBSVG+'<b>✓ „'+esc(it[0])+'“ fertig</b><span>Gibt es bei Letterboxd – jetzt öffnen?</span><div class="lb-btns"><a class="lb-go" href="'+u+'" target="_blank" rel="noopener">Letterboxd öffnen</a><button type="button" class="lb-no">Nein</button></div></div>';
+d.addEventListener('click',function(e){if(e.target===d||e.target.closest('.lb-no')||e.target.closest('.lb-go'))d.remove();});
+document.body.appendChild(d);
+},1100);
 }
 /* Gesamtstand wie die Kachel „Gesamt“ am PC: nach Laufzeit (Feld 13 = Minuten pro Folge), ohne Laufzeiten nach Folgen */
 /* Laufzeit eines Titels (Feld 13 = Minuten pro Folge): Serie = alle Folgen zusammen, Film = Länge; angefangen zusätzlich „noch …“ */
@@ -338,7 +364,7 @@ var s=seenOf(it),target=k===s?k-1:k,d=target-s;
 if(!d)return;
 var ev={id:newId(),t:t,d:d,ts:Date.now()};
 pending.push(ev);
-if(target>=it[1])confetti();
+if(target>=it[1]){confetti();lbAsk(it);}
 if(d>0&&target<it[1]){curLocal={t:t,ts:Date.now()};ls('cur',JSON.stringify(curLocal));}
 saveLocal();
 render();
@@ -408,7 +434,7 @@ var s=seenOf(it);
 if(s+d<0||s+d>it[1])return;
 var ev={id:newId(),t:t,d:d,ts:Date.now()};
 pending.push(ev);
-if(d>0&&s+d>=it[1])confetti();
+if(d>0&&s+d>=it[1]){confetti();lbAsk(it);}
 if(d>0&&s+d<it[1]){curLocal={t:t,ts:Date.now()};ls('cur',JSON.stringify(curLocal));}
 saveLocal();
 render();
@@ -543,6 +569,7 @@ var nb=e.target.closest('.next');
 if(nb){$('search').value=nb.getAttribute('data-s');render();window.scrollTo(0,0);return;}
 var eb=e.target.closest('button[data-ept]');
 if(eb){epTap(eb.getAttribute('data-ept'),Number(eb.getAttribute('data-k')));return;}
+if(e.target.closest('a.lb'))return;
 var et=e.target.closest('[data-ep]');
 if(et){var en=et.getAttribute('data-ep');if(openEp[en])delete openEp[en];else openEp[en]=1;render();return;}
 var cb=e.target.closest('button[data-c]');

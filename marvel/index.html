@@ -71,6 +71,20 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .tag.on{background:var(--gold-grad);color:#1c1406;border-color:transparent;font-weight:600}
 .divider{display:flex;align-items:center;gap:8px;margin:14px 2px 7px;font-size:.72rem;font-weight:700;letter-spacing:.08em;color:var(--gold)}
 .divider:after{content:"";flex:1;height:1px;background:rgba(232,189,98,.3)}
+.overall{margin:-4px 0 14px}
+.ov-text{display:flex;align-items:baseline;gap:8px;font-size:.82rem;color:var(--muted)}
+.ov-text b{font-size:1.15rem;color:var(--text)}
+.overall .bar{margin:6px 0 0;height:5px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.grid .divider{grid-column:1/-1;margin:8px 2px 0}
+.tile{display:flex;flex-direction:column;gap:5px;padding:0;background:none;text-align:left;min-width:0}
+.tile img,.tile .ph{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px;display:block;background:#222}
+.tile .bar{display:block;margin:0;height:4px}
+.tile.done .bar i{background:var(--green)}
+.tile-t{font-size:.72rem;line-height:1.25;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:20}
+.confetti i{position:absolute;top:-14px;width:8px;height:12px;border-radius:2px;animation:fall linear forwards}
+@keyframes fall{to{top:105%;transform:translateX(40px) rotate(560deg)}}
 .stale{margin:-4px 0 12px;font-size:.78rem;color:var(--gold);text-align:center}
 .next{margin-bottom:14px;padding:14px;border-radius:14px;background:#1a1712 center/cover no-repeat;border:1px solid rgba(232,189,98,.4);font-size:.92rem;cursor:pointer}
 .next b{color:var(--gold)}
@@ -98,6 +112,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 </div>
 
 <div id="main" class="hidden">
+<div id="overall"></div>
 <div id="stale"></div>
 <div id="next"></div>
 <div id="cur"></div>
@@ -121,6 +136,7 @@ var curLocal=lsJson('cur',null);
 var tagSel=lsJson('tags',[]);
 var readyOnly=ls('ready')==='1';
 var sortMode=ls('sort')||'';
+var gridMode=ls('grid')==='1';
 var showAll=false,busy=false,again=false,lastOk=0,offline=false;
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -153,6 +169,21 @@ var p=it[8],h='';
 if(Array.isArray(p))p.forEach(function(x){h+=x[1]?'<img loading="lazy" alt="'+esc(x[0])+'" title="Im Abo bei: '+esc(x[0])+'" src="https://image.tmdb.org/t/p/w92'+x[1]+'" onerror="this.style.display=\'none\'">':'<span class="prov-chip">'+esc(x[0])+'</span>';});
 if(!h&&it[9])h='<span class="prov-chip">nur Kauf/Leihe</span>';
 return h?'<div class="provs">'+h+'</div>':'';
+}
+/* Gesamtstand wie die Kachel „Gesamt“ am PC: nach Laufzeit (Feld 13 = Minuten pro Folge), ohne Laufzeiten nach Folgen */
+function overallHtml(items){
+var w=0,t=0,seen=0,total=0;
+items.forEach(function(it){var s=seenOf(it),rt=Number(it[13])||0;seen+=s;total+=it[1];if(rt){w+=rt*s;t+=rt*it[1];}});
+var p=t>0?w/t*100:(total?seen/total*100:0),open=total-seen;
+return '<div class="overall"><div class="ov-text"><b>'+p.toFixed(1).replace('.',',')+' %</b><span>'+open+(open===1?' Folge':' Folgen')+' offen</span></div><div class="bar"><i style="width:'+p.toFixed(1)+'%"></i></div></div>';
+}
+/* Konfetti, wenn am Handy ein Titel fertig wird (wie am PC) */
+function confetti(){
+var box=document.createElement('div');box.className='confetti';
+var cols=['#e62429','#e8bd62','#22c55e','#3b82f6','#ffffff'];
+for(var i=0;i<70;i++){var p=document.createElement('i');p.style.left=(Math.random()*100)+'%';p.style.background=cols[i%cols.length];p.style.animationDelay=(Math.random()*0.4)+'s';p.style.animationDuration=(1.6+Math.random()*1.2)+'s';box.appendChild(p);}
+document.body.appendChild(box);
+setTimeout(function(){box.remove();},3600);
 }
 /* heute erscheinende Folgen (deutsches Datum vom PC), noch nicht gesehen */
 function todayHtml(items){
@@ -194,6 +225,7 @@ if(!token){$('setup').classList.remove('hidden');$('main').classList.add('hidden
 $('setup').classList.add('hidden');$('main').classList.remove('hidden');
 if(!list){$('list').innerHTML='<div class="empty">Lade deine Liste …</div>';$('cur').innerHTML='';return;}
 var items=list.items||[];
+$('overall').innerHTML=overallHtml(items);
 $('next').innerHTML=todayHtml(items)+nextHtml(items);
 $('stale').innerHTML=list.at&&Date.now()-list.at>3*864e5?'<div class="stale">⚠ Stand vom PC: '+esc(new Date(list.at).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}))+' – für neue Termine und Cover den Tracker am PC starten</div>':'';
 var ct=currentTitle();
@@ -208,11 +240,13 @@ var q=$('search').value.trim().toLowerCase();
 var used={};items.forEach(function(it){(it[10]||[]).forEach(function(g){used[g]=1;});});
 var tags=(list.tags||[]).filter(function(g){return used[g[0]];});
 tagSel=tagSel.filter(function(n){return tags.some(function(g){return g[0]===n;});});
-$('tagBar').innerHTML='<button type="button" class="tag'+(sortMode?' on':'')+'" data-sort="1" title="Nach Erscheinungsdatum sortieren – 1. Tipp: alt nach neu, 2. Tipp: neu nach alt, 3. Tipp: wieder normale Reihenfolge">'+(sortMode==='asc'?'📅 Alt → Neu':sortMode==='desc'?'📅 Neu → Alt':'📅 Release-Order')+'</button>'+'<button type="button" class="tag'+(readyOnly?' on':'')+'" data-ready="1" title="Erschienen, nicht fertig, keine Pause bis zur nächsten Folge, alle empfohlenen Vorher-Titel gesehen">✓ Jetzt schaubar</button>'+tags.map(function(g){var col=/^#[0-9a-fA-F]{3,8}$/.test(g[1])?g[1]:'#888';return '<button type="button" class="tag'+(tagSel.indexOf(g[0])>=0?' on':'')+'" data-tag="'+esc(g[0])+'" style="--c:'+col+'"><i></i>'+esc(g[0])+'</button>';}).join('');
+var relOn=sortMode==='asc'||sortMode==='desc';
+$('tagBar').innerHTML='<button type="button" class="tag'+(relOn?' on':'')+'" data-sort="1" title="Nach Erscheinungsdatum sortieren – 1. Tipp: alt nach neu, 2. Tipp: neu nach alt, 3. Tipp: wieder normale Reihenfolge">'+(sortMode==='asc'?'📅 Alt → Neu':sortMode==='desc'?'📅 Neu → Alt':'📅 Release-Order')+'</button>'+'<button type="button" class="tag'+(sortMode==='len'?' on':'')+'" data-len="1" title="Kürzeste zuerst (Gesamtlaufzeit), ohne Laufzeit ganz unten">⇅ Nach Länge</button>'+'<button type="button" class="tag'+(gridMode?' on':'')+'" data-grid="1" title="Poster-Raster statt Liste">▦ Cover</button>'+'<button type="button" class="tag'+(readyOnly?' on':'')+'" data-ready="1" title="Erschienen, nicht fertig, keine Pause bis zur nächsten Folge, alle empfohlenen Vorher-Titel gesehen">✓ Jetzt schaubar</button>'+tags.map(function(g){var col=/^#[0-9a-fA-F]{3,8}$/.test(g[1])?g[1]:'#888';return '<button type="button" class="tag'+(tagSel.indexOf(g[0])>=0?' on':'')+'" data-tag="'+esc(g[0])+'" style="--c:'+col+'"><i></i>'+esc(g[0])+'</button>';}).join('');
 var h='',lastY=null;
 /* 📅 Release-Order wie am PC: nur Anzeige, gleiche Daten haben die Listen-Reihenfolge */
 var ord=items.slice();
-if(sortMode){var dir=sortMode==='desc'?-1:1;ord.sort(function(a,b){var ka=String(a[12]||'9999-12-31'),kb=String(b[12]||'9999-12-31');return ka<kb?-dir:ka>kb?dir:0;});}
+if(sortMode==='len'){var len=function(it){var rt=Number(it[13])||0;return rt?rt*it[1]:Infinity;};ord.sort(function(a,b){var la=len(a),lb=len(b);return la===lb?0:la<lb?-1:1;});}
+else if(relOn){var dir=sortMode==='desc'?-1:1;ord.sort(function(a,b){var ka=String(a[12]||'9999-12-31'),kb=String(b[12]||'9999-12-31');return ka<kb?-dir:ka>kb?dir:0;});}
 ord.forEach(function(it){
 var s=seenOf(it),done=s>=it[1];
 if(readyOnly&&!(it[11]&&s<it[1]))return;
@@ -220,9 +254,11 @@ if(tagSel.length&&!tagSel.some(function(g){return (it[10]||[]).indexOf(g)>=0;}))
 if(q){if(it[0].toLowerCase().indexOf(q)<0)return;}
 else{if(!showAll&&done)return;if(cur&&it[0]===cur[0])return;}
 var sub=done?'✓ Fertig':(it[4]&&it[7]?'Erscheint '+esc(it[4]):s+'/'+it[1]+(it[1]>1?' · '+esc(epLabel(it,s).replace('Als Nächstes: ','')):''));
-if(sortMode){var yr=String(it[12]||'9999').slice(0,4);yr=yr==='9999'?'Termin offen':yr;if(yr!==lastY){h+='<div class="divider">'+yr+'</div>';lastY=yr;}}
+if(relOn){var yr=String(it[12]||'9999').slice(0,4);yr=yr==='9999'?'Termin offen':yr;if(yr!==lastY){h+='<div class="divider">'+yr+'</div>';lastY=yr;}}
+if(gridMode){h+='<button type="button" class="tile'+(done?' done':'')+'" data-open="'+esc(it[0])+'">'+poster(it[3],'w185')+'<span class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></span><span class="tile-t">'+esc(it[0])+'</span></button>';return;}
 h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+'">'+poster(it[3],'w92')+'<div class="row-body"><div class="row-title">'+esc(it[0])+'</div><div class="row-sub">'+sub+'</div>'+provHtml(it)+'<div class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></div></div><div class="row-btns">'+(done?'<button class="rw" type="button" data-t="'+esc(it[0])+'" data-r="1" title="Nochmal schauen" aria-label="Nochmal schauen">↻</button>':'')+(s>0?'<button type="button" data-t="'+esc(it[0])+'" data-d="-1" aria-label="Eine zurück">−</button>':'')+(done?'':'<button class="plus" type="button" data-t="'+esc(it[0])+'" data-d="1" aria-label="Gesehen">+</button>')+'</div></div>';
 });
+if(h&&gridMode)h='<div class="grid">'+h+'</div>';
 $('list').innerHTML=h||'<div class="empty">'+(q||tagSel.length||readyOnly?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
 var wait=openEvents().length;
 $('footInfo').innerHTML='Stand vom PC: '+esc(when(list.at))+(wait?' · '+wait+(wait===1?' Häkchen wartet':' Häkchen warten')+' auf den nächsten Tracker-Start am PC':'');
@@ -241,6 +277,7 @@ var s=seenOf(it);
 if(s+d<0||s+d>it[1])return;
 var ev={id:newId(),t:t,d:d,ts:Date.now()};
 pending.push(ev);
+if(d>0&&s+d>=it[1])confetti();
 if(d>0&&s+d<it[1]){curLocal={t:t,ts:Date.now()};ls('cur',JSON.stringify(curLocal));}
 saveLocal();
 render();
@@ -339,7 +376,11 @@ if(openEvents().length&&!confirm('Es warten noch Häkchen auf den PC. Trotzdem d
 token='';gist='';ls('token',null);ls('gist',null);render();
 };
 document.addEventListener('click',function(e){
-if(e.target.closest('button[data-sort]')){sortMode=sortMode===''?'asc':sortMode==='asc'?'desc':'';ls('sort',sortMode||null);render();return;}
+if(e.target.closest('button[data-len]')){sortMode=sortMode==='len'?'':'len';ls('sort',sortMode||null);render();return;}
+if(e.target.closest('button[data-grid]')){gridMode=!gridMode;ls('grid',gridMode?'1':null);render();return;}
+var ob=e.target.closest('button[data-open]');
+if(ob){gridMode=false;ls('grid',null);$('search').value=ob.getAttribute('data-open');render();window.scrollTo(0,0);return;}
+if(e.target.closest('button[data-sort]')){sortMode=sortMode==='asc'?'desc':sortMode==='desc'?'':'asc';ls('sort',sortMode||null);render();return;}
 if(e.target.closest('button[data-ready]')){readyOnly=!readyOnly;ls('ready',readyOnly?'1':null);render();return;}
 var tb=e.target.closest('button[data-tag]');
 if(tb){var tn=tb.getAttribute('data-tag'),k=tagSel.indexOf(tn);if(k>=0)tagSel.splice(k,1);else tagSel.push(tn);ls('tags',JSON.stringify(tagSel));render();return;}
@@ -355,6 +396,7 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden&&tok
 window.addEventListener('online',function(){if(token)flush();});
 render();
 if(token)flush();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
 </script>
 </body>
 </html>

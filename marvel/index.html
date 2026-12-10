@@ -206,9 +206,9 @@ if(!h&&it[9])h='<span class="prov-chip">nur Kauf/Leihe</span>';
 var u=lbUrl(it),lb=u?'<a class="lb" href="'+u+'" target="_blank" rel="noopener" aria-label="Bei Letterboxd öffnen">'+LBSVG+'</a>':'';
 return h||lb?'<div class="provs">'+h+(h&&lb?'<span class="lb-sep"></span>':'')+lb+'</div>':'';
 }
-/* Letterboxd (Feld 16 = Kennung vom PC): Logo bei den Streaming-Logos; Titel fertig → Frage, ob die App/Seite geöffnet werden soll */
+/* Letterboxd (Feld 16 = Link vom PC): Logo bei den Streaming-Logos; Titel fertig → Frage, ob die App/Seite geöffnet werden soll */
 var LBSVG='<svg class="lb-dots" viewBox="0 0 34 14" width="30" height="12" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#ff8000"/><circle cx="17" cy="7" r="6" fill="#00e054"/><circle cx="27" cy="7" r="6" fill="#40bcf4"/></svg>';
-function lbUrl(it){return /^[a-z0-9][a-z0-9-]*$/.test(it[16]||'')?'https://letterboxd.com/film/'+it[16]+'/':'';}
+function lbUrl(it){var u=String(it[16]||'');return /^https:\/\/letterboxd\.com\/(film\/[a-z0-9-]+|tmdb\/\d+)\/$/.test(u)?u:'';}
 function lbAsk(it){
 var u=lbUrl(it);
 if(!u)return;

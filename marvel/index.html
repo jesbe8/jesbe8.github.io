@@ -15,6 +15,9 @@
 <style>
 :root{--bg:#0b0b0f;--card:#15151c;--line:rgba(255,255,255,.08);--text:#f2f2f5;--muted:#9c9dad;--faint:#6d6e7d;--red:#e62429;--gold:#e8bd62;--green:#22c55e;--gold-grad:linear-gradient(135deg,#d19d3c,#f0c873);--red-grad:linear-gradient(135deg,#c8102e,#ff3d48)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* App: nirgends Text markieren (langes Drücken öffnet das Schnellmenü), nur in Eingabefeldern */
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text;user-select:text}
 html{background:var(--bg)}
 body{margin:0;padding:max(14px,env(safe-area-inset-top)) 14px max(24px,env(safe-area-inset-bottom));background:radial-gradient(700px 400px at 0 0,rgba(230,36,41,.18),transparent 60%),var(--bg);color:var(--text);font:15px/1.4 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;min-height:100vh}
 button{font:inherit;border:0;cursor:pointer;color:inherit}
@@ -605,13 +608,16 @@ if(b){tap(b.getAttribute('data-t'),Number(b.getAttribute('data-d')));}
    Ersetzt die früheren kleinen Knöpfe ▶ und ↻ in den Zeilen. Knöpfe (+/−, Folgen) und Links lösen es nicht aus. */
 var lpTimer=0,lpFired=false,lpX=0,lpY=0;
 function lpCancel(){clearTimeout(lpTimer);lpTimer=0;}
+function clearSel(){try{var s=window.getSelection&&window.getSelection();if(s&&s.rangeCount)s.removeAllRanges();}catch(x){}}
+/* Android markiert sonst beim langen Drücken trotzdem Wörter */
+document.addEventListener('selectstart',function(e){if(!e.target.closest||!e.target.closest('input,textarea'))e.preventDefault();});
 document.addEventListener('pointerdown',function(e){
 var el=e.target.closest('[data-m]');
 if(!el)return;
 var bt=e.target.closest('button,a');
 if(bt&&!bt.hasAttribute('data-open'))return;
 lpFired=false;lpX=e.clientX;lpY=e.clientY;lpCancel();
-lpTimer=setTimeout(function(){lpTimer=0;lpFired=true;if(navigator.vibrate)navigator.vibrate(15);openMenu(el.getAttribute('data-m'));},480);
+lpTimer=setTimeout(function(){lpTimer=0;lpFired=true;clearSel();setTimeout(clearSel,60);setTimeout(clearSel,300);if(navigator.vibrate)navigator.vibrate(15);openMenu(el.getAttribute('data-m'));},480);
 });
 document.addEventListener('pointermove',function(e){if(lpTimer&&(Math.abs(e.clientX-lpX)>10||Math.abs(e.clientY-lpY)>10))lpCancel();});
 document.addEventListener('pointerup',lpCancel);

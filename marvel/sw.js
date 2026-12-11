@@ -12,10 +12,33 @@ return fetch((conf.api||'https://api.github.com')+'/gists/'+conf.gist,{headers:{
 var f=g&&g.files&&g.files['marvel-tracker-list.json'];
 if(!f||!f.content)return;
 var list;try{list=JSON.parse(f.content);}catch(x){return;}
-return c.put(confUrl('__list'),new Response(f.content,{headers:{'Content-Type':'application/json'}})).then(function(){return bgWarm(list);});
+return c.put(confUrl('__list'),new Response(f.content,{headers:{'Content-Type':'application/json'}})).then(function(){return bgNotify(list,c,conf);}).then(function(){return bgWarm(list);});
 });
 });}).catch(function(){});
 }
+/* Benachrichtigung „Heute neu“ (nur wenn in der App eingeschaltet und erlaubt): heutige Folgen (list.eps) noch nicht gesehener
+   Folgen und heutige Releases (list.rel) offener Titel, je Titel/Tag/Folge nur einmal (gemerkt in __notified). */
+function isoToday(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function bgNotify(list,c,conf){
+if(!conf.notify||!self.Notification||Notification.permission!=='granted')return;
+var today=isoToday(),byT={},msgs={};
+(list.items||[]).forEach(function(it){byT[it[0]]=it;});
+(list.eps||[]).forEach(function(e){var it=byT[e[0]];if(!it||e[1]!==today||e[2]<=(it[6]||1)+it[2]-1)return;(msgs[e[0]]=msgs[e[0]]||{t:e[0],eps:[],k:''}).eps.push(e[2]);});
+(list.rel||[]).forEach(function(r){var it=byT[r[0]];if(!it||r[1]!==today||it[2]>=it[1]||msgs[r[0]])return;msgs[r[0]]={t:r[0],eps:[],rel:1};});
+return c.match(confUrl('__notified')).then(function(r){return r?r.json():{};}).catch(function(){return {};}).then(function(done){
+Object.keys(done).forEach(function(k){if(k.slice(0,10)<today)delete done[k];});
+var shows=[];
+Object.keys(msgs).forEach(function(t){var m=msgs[t],key=today+'|'+t+'|'+(m.rel?'r':m.eps.join(','));if(done[key])return;done[key]=1;
+shows.push(self.registration.showNotification(m.rel?'🎬 Heute erscheint: '+t:'📺 Heute neu: '+t,{body:m.rel?'Ab heute verfügbar':(m.eps.length>1?'Folgen '+m.eps.join(', '):'Folge '+m.eps[0]),tag:key,icon:'icon.png',badge:'icon.png',data:{t:t}}));});
+return Promise.all(shows).then(function(){return c.put(confUrl('__notified'),new Response(JSON.stringify(done),{headers:{'Content-Type':'application/json'}}));});
+});
+}
+/* Tippen auf die Benachrichtigung: App öffnen (vorhandenes Fenster nach vorn), Titel in die Suche */
+self.addEventListener('notificationclick',function(e){
+e.notification.close();
+var u=new URL('./?q='+encodeURIComponent((e.notification.data&&e.notification.data.t)||''),self.registration.scope).href;
+e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(function(cl){for(var i=0;i<cl.length;i++){if('focus' in cl[i]){cl[i].postMessage({q:(e.notification.data&&e.notification.data.t)||''});return cl[i].focus();}}return self.clients.openWindow(u);}));
+});
 /* fehlende Poster der Liste gleich mit ablegen */
 function bgWarm(list){
 var B='https://image.tmdb.org/t/p/',urls=[],seen={};

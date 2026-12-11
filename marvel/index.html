@@ -16,7 +16,7 @@
 :root{--bg:#0b0b0f;--card:#15151c;--line:rgba(255,255,255,.08);--text:#f2f2f5;--muted:#9c9dad;--faint:#6d6e7d;--red:#e62429;--gold:#e8bd62;--green:#22c55e;--gold-grad:linear-gradient(135deg,#d19d3c,#f0c873);--red-grad:linear-gradient(135deg,#c8102e,#ff3d48)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 /* App: nirgends Text markieren (langes Drücken öffnet das Schnellmenü), nur in Eingabefeldern */
-html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior-y:contain}
 input,textarea{-webkit-user-select:text;user-select:text}
 html{background:var(--bg)}
 body{margin:0;padding:max(14px,env(safe-area-inset-top)) 14px max(24px,env(safe-area-inset-bottom));background:radial-gradient(700px 400px at 0 0,rgba(230,36,41,.18),transparent 60%),var(--bg);color:var(--text);font:15px/1.4 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;min-height:100vh}
@@ -122,6 +122,8 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .confetti i{position:absolute;top:-14px;width:8px;height:12px;border-radius:2px;animation:fall linear forwards}
 @keyframes fall{to{top:105%;transform:translateX(40px) rotate(560deg)}}
 .stale{margin:-4px 0 12px;font-size:.78rem;color:var(--gold);text-align:center}
+.pull{height:0;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:.8rem;color:var(--muted);transition:height .15s}
+.pull.on{transition:none}
 .next{margin-bottom:14px;padding:14px;border-radius:14px;background:#1a1712 center/cover no-repeat;border:1px solid rgba(232,189,98,.4);font-size:.92rem;cursor:pointer}
 .next b{color:var(--gold)}
 .provs{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
@@ -141,6 +143,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 </style>
 </head>
 <body>
+<div id="pull" class="pull"></div>
 <div class="top"><span class="logo">MARVEL</span><h1>Tracker</h1><span id="status" class="status">…</span></div>
 
 <div id="setup" class="setup hidden">
@@ -165,7 +168,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 <div class="tools"><input id="search" type="search" placeholder="Titel suchen …" autocomplete="off"><button id="filterBtn" class="chip on" type="button">Nur offene</button></div>
 <div id="tagBar" class="tagbar"></div>
 <div id="list"></div>
-<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Tipp: Titel lange drücken = mehr Optionen</div><div>Bilder: TMDB</div><div class="ver">Marvel Tracker v1.0.1<span id="pcVer"></span></div></div>
+<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Tipp: Titel lange drücken = mehr Optionen</div><div>Bilder: TMDB</div><div class="ver">Marvel Tracker v1.1<span id="pcVer"></span></div></div>
 </div>
 <div id="toast" class="toast hidden"><span id="toastText"></span><button id="toastUndo" type="button">Rückgängig</button></div>
 
@@ -201,6 +204,16 @@ function newId(){return Date.now().toString(36)+Math.random().toString(36).slice
 function saveLocal(){ls('pending',JSON.stringify(pending));ls('sent',JSON.stringify(sent));}
 /* gesehene Folgen = Stand vom PC + eigene Häkchen, die der PC noch nicht übernommen hat */
 function ackSet(){var s={};((list&&list.ack)||[]).forEach(function(id){s[id]=1;});return s;}
+/* Hinweis oben, wenn eigene Häkchen länger liegen bleiben: ungesendet (offline) bzw. seit über 12 Std. nicht vom PC übernommen */
+function waitingHint(){
+var ev=openEvents();if(!ev.length)return '';
+var oldest=Math.min.apply(null,ev.map(function(e){return e.ts||Date.now();}));
+var n=ev.length,w=n===1?'1 Häkchen':n+' Häkchen';
+if(pending.length&&offline)return '📶 '+(pending.length===1?'1 Häkchen':pending.length+' Häkchen')+' noch nicht gesendet – wird nachgeholt, sobald Internet da ist';
+if(Date.now()-oldest<12*36e5)return '';
+var d=new Date(oldest),day=d.toDateString()===new Date().toDateString()?'heute':d.toDateString()===new Date(Date.now()-864e5).toDateString()?'gestern':d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'});
+return '⏳ '+w+' '+(n===1?'wartet':'warten')+' seit '+day+' auf den PC – Tracker am PC starten';
+}
 function openEvents(){var a=ackSet();return sent.concat(pending).filter(function(e){return !a[e.id];});}
 function seenOf(it){
 var n=it[2];
@@ -396,7 +409,8 @@ if(!list){$('list').innerHTML='<div class="empty">Lade deine Liste …</div>';$(
 var items=list.items||[];
 $('overall').innerHTML=overallHtml(items);
 $('next').innerHTML=todayHtml(items)+nextHtml(items);
-$('stale').innerHTML=list.at&&Date.now()-list.at>3*864e5?'<div class="stale">⚠ Stand vom PC: '+esc(new Date(list.at).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}))+' – für neue Termine und Cover den Tracker am PC starten</div>':'';
+var waitHint=waitingHint();
+$('stale').innerHTML=waitHint?'<div class="stale">'+waitHint+'</div>':list.at&&Date.now()-list.at>3*864e5?'<div class="stale">⚠ Stand vom PC: '+esc(new Date(list.at).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}))+' – für neue Termine und Cover den Tracker am PC starten</div>':'';
 var ct=currentTitle();
 var cur=null;items.forEach(function(it){if(it[0]===ct)cur=it;});
 if(cur){
@@ -433,7 +447,7 @@ if(h&&gridMode)h='<div class="grid">'+h+'</div>';
 $('list').innerHTML=h||'<div class="empty">'+(q||tagSel.length||readyOnly?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
 var wait=openEvents().length;
 /* eigene Version (beim Hochladen eingesetzt) mit der Version am PC vergleichen */
-var pv=$('pcVer');if(pv)pv.textContent=list&&list.av&&list.av!=='1.0.1'?' · PC hat v'+list.av+' – App schließen und neu öffnen':'';
+var pv=$('pcVer');if(pv)pv.textContent=list&&list.av&&list.av!=='1.1'?' · PC hat v'+list.av+' – App schließen und neu öffnen':'';
 $('footInfo').innerHTML='Stand vom PC: '+esc(when(list.at))+(wait?' · '+wait+(wait===1?' Häkchen wartet':' Häkchen warten')+' auf den nächsten Tracker-Start am PC':'');
 }
 function when(ts){
@@ -653,6 +667,23 @@ else if(act==='ep'){if(openEp[t])delete openEp[t];else openEp[t]=1;render();}
 });
 document.body.appendChild(d);
 }
+/* Ganz oben nach unten ziehen = sofort abgleichen (Häkchen senden + neuesten PC-Stand holen) */
+var ptY=-1,ptD=0;
+function ptShow(txt,h){var p=$('pull');p.textContent=txt;p.style.height=h+'px';p.classList.toggle('on',h>0);}
+document.addEventListener('touchstart',function(e){ptY=(window.scrollY<=0&&!$('menu')&&e.touches.length===1)?e.touches[0].clientY:-1;ptD=0;},{passive:true});
+document.addEventListener('touchmove',function(e){
+if(ptY<0||busy)return;
+ptD=e.touches[0].clientY-ptY;
+if(ptD<=0||window.scrollY>0){ptShow('',0);return;}
+ptShow(ptD>80?'↻ Loslassen zum Abgleichen':'↓ Zum Abgleichen ziehen',Math.min(56,ptD*0.5));
+},{passive:true});
+document.addEventListener('touchend',function(){
+if(ptY<0)return;
+var go=ptD>80&&!busy&&token;ptY=-1;ptD=0;
+if(!go){ptShow('',0);return;}
+ptShow('⟳ Gleicht ab …',40);
+flush().then(function(){ptShow('',0);});
+},{passive:true});
 $('toastUndo').onclick=undo;
 $('filterBtn').onclick=function(){showAll=!showAll;this.classList.toggle('on',!showAll);render();};
 $('search').oninput=render;

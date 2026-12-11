@@ -88,6 +88,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .row-btns .plus{background:var(--gold-grad);color:#1c1406;font-weight:700}
 .row.soon .row-btns .plus{background:rgba(255,255,255,.08);color:var(--muted)}
 .foot{margin-top:18px;color:var(--faint);font-size:.72rem;text-align:center;line-height:1.6}
+.foot .ver{opacity:.6;font-size:.68rem}
 .foot button{background:none;color:var(--muted);text-decoration:underline;font-size:.72rem}
 .setup{max-width:460px;margin:30px auto;padding:20px;border-radius:18px;background:var(--card);border:1px solid var(--line)}
 .setup h2{margin:0 0 10px;font-size:1.2rem}
@@ -164,7 +165,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 <div class="tools"><input id="search" type="search" placeholder="Titel suchen …" autocomplete="off"><button id="filterBtn" class="chip on" type="button">Nur offene</button></div>
 <div id="tagBar" class="tagbar"></div>
 <div id="list"></div>
-<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Tipp: Titel lange drücken = mehr Optionen</div><div>Bilder: TMDB</div></div>
+<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Tipp: Titel lange drücken = mehr Optionen</div><div>Bilder: TMDB</div><div class="ver">Marvel Tracker v1.0<span id="pcVer"></span></div></div>
 </div>
 <div id="toast" class="toast hidden"><span id="toastText"></span><button id="toastUndo" type="button">Rückgängig</button></div>
 
@@ -431,6 +432,8 @@ h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+(isCur?' cur-row':'')+
 if(h&&gridMode)h='<div class="grid">'+h+'</div>';
 $('list').innerHTML=h||'<div class="empty">'+(q||tagSel.length||readyOnly?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
 var wait=openEvents().length;
+/* eigene Version (beim Hochladen eingesetzt) mit der Version am PC vergleichen */
+var pv=$('pcVer');if(pv)pv.textContent=list&&list.av&&list.av!=='1.0'?' · PC hat v'+list.av+' – App schließen und neu öffnen':'';
 $('footInfo').innerHTML='Stand vom PC: '+esc(when(list.at))+(wait?' · '+wait+(wait===1?' Häkchen wartet':' Häkchen warten')+' auf den nächsten Tracker-Start am PC':'');
 }
 function when(ts){

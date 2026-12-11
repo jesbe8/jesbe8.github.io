@@ -56,10 +56,18 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .row.done .bar i{background:var(--green)}
 .row-btns{display:flex;gap:6px}
 .row-btns button{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.08);font-size:1.1rem}
-.row-btns .rw{font-size:1.15rem;color:var(--muted)}
-.row-btns .cur-set{font-size:.85rem}
 .row-body[data-ep]{cursor:pointer}
 .sched{font-size:.72rem;color:var(--gold);margin-top:2px}
+[data-m]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+[data-m] img{-webkit-user-drag:none}
+.sheet-bg{position:fixed;inset:0;z-index:55;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55)}
+.sheet{width:100%;max-width:520px;display:flex;flex-direction:column;gap:6px;padding:16px 14px max(16px,env(safe-area-inset-bottom));border-radius:18px 18px 0 0;background:#16161c;border-top:1px solid rgba(255,255,255,.1)}
+.sheet-t{font-weight:700;font-size:.95rem;margin:0 4px 6px;display:flex;flex-direction:column;gap:2px}
+.sheet-t small{font-weight:400;font-size:.75rem;color:var(--muted)}
+.sheet button,.sheet .m-lb{display:flex;align-items:center;gap:10px;height:46px;padding:0 14px;border-radius:12px;background:rgba(255,255,255,.07);color:#fff;font-size:.92rem;text-align:left;text-decoration:none}
+.sheet .m-lb svg{width:30px;height:12px}
+.sheet .sheet-x{justify-content:center;background:none;color:var(--muted);margin-top:2px}
+.sheet-empty{color:var(--muted);font-size:.85rem;padding:6px 4px}
 .ep-hint{color:var(--gold);margin-left:4px}
 .ep-toggle{margin-left:6px;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--muted);font-size:.75rem}
 .ep-toggle.on{background:var(--gold-grad);color:#1a1408}
@@ -153,7 +161,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 <div class="tools"><input id="search" type="search" placeholder="Titel suchen …" autocomplete="off"><button id="filterBtn" class="chip on" type="button">Nur offene</button></div>
 <div id="tagBar" class="tagbar"></div>
 <div id="list"></div>
-<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Bilder: TMDB</div></div>
+<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Tipp: Titel lange drücken = mehr Optionen</div><div>Bilder: TMDB</div></div>
 </div>
 <div id="toast" class="toast hidden"><span id="toastText"></span><button id="toastUndo" type="button">Rückgängig</button></div>
 
@@ -391,7 +399,7 @@ if(cur){
 var s=seenOf(cur),pct=Math.round(s/cur[1]*100);
 var film=cur[1]<=1;
 var acc=/^#[0-9a-f]{6}$/i.test(cur[15]||'')?cur[15]:'';
-$('cur').innerHTML='<div class="cur'+(acc?' has-acc':'')+'"'+(acc?' style="--acc:'+acc+'"':'')+'>'+poster(cur[3],'w185')+'<div class="cur-body"><span class="eyebrow">Aktueller Titel</span><div class="cur-title">'+esc(cur[0])+'</div><div class="cur-next">'+esc(epLabel(cur,s))+(nextEpName(cur,s)?' – '+esc(nextEpName(cur,s)):'')+' · '+s+'/'+cur[1]+rtHtml(cur,s)+(Array.isArray(cur[14])?' <button type="button" class="ep-toggle'+(openEp[cur[0]]?' on':'')+'" data-ep="'+esc(cur[0])+'">☰ Folgen</button>':'')+'</div>'+schedHtml(cur,s)+provHtml(cur)+'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="cur-btns"><button class="minus" type="button" data-t="'+esc(cur[0])+'" data-d="-1" aria-label="Eine zurück">−</button><button class="big" type="button" data-t="'+esc(cur[0])+'" data-d="1"'+(s>=cur[1]?' disabled style="opacity:.45"':'')+'>'+(film?'✓ Gesehen':'+1 Folge gesehen')+'</button></div></div></div>'+epListHtml(cur,s);
+$('cur').innerHTML='<div class="cur'+(acc?' has-acc':'')+'"'+(acc?' style="--acc:'+acc+'"':'')+' data-m="'+esc(cur[0])+'">'+poster(cur[3],'w185')+'<div class="cur-body"><span class="eyebrow">Aktueller Titel</span><div class="cur-title">'+esc(cur[0])+'</div><div class="cur-next">'+esc(epLabel(cur,s))+(nextEpName(cur,s)?' – '+esc(nextEpName(cur,s)):'')+' · '+s+'/'+cur[1]+rtHtml(cur,s)+(Array.isArray(cur[14])?' <button type="button" class="ep-toggle'+(openEp[cur[0]]?' on':'')+'" data-ep="'+esc(cur[0])+'">☰ Folgen</button>':'')+'</div>'+schedHtml(cur,s)+provHtml(cur)+'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="cur-btns"><button class="minus" type="button" data-t="'+esc(cur[0])+'" data-d="-1" aria-label="Eine zurück">−</button><button class="big" type="button" data-t="'+esc(cur[0])+'" data-d="1"'+(s>=cur[1]?' disabled style="opacity:.45"':'')+'>'+(film?'✓ Gesehen':'+1 Folge gesehen')+'</button></div></div></div>'+epListHtml(cur,s);
 }else $('cur').innerHTML='';
 var q=$('search').value.trim().toLowerCase();
 /* Tag-Filter (wie am PC: mindestens einer der gewählten Tags) */
@@ -414,8 +422,8 @@ else{if(!showAll&&done)return;}
 var isCur=cur&&it[0]===cur[0];
 var sub=(done?'✓ Fertig':(it[4]&&it[7]?'Erscheint '+esc(it[4]):s+'/'+it[1]+(it[1]>1?' · '+esc(epLabel(it,s).replace('Als Nächstes: ','')):'')))+rtHtml(it,s);
 if(relOn){var yr=String(it[12]||'9999').slice(0,4);yr=yr==='9999'?'Termin offen':yr;if(yr!==lastY){h+='<div class="divider">'+yr+'</div>';lastY=yr;}}
-if(gridMode){h+='<button type="button" class="tile'+(done?' done':'')+(isCur?' cur-tile':'')+'" data-open="'+esc(it[0])+'">'+poster(it[3],'w185')+'<span class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></span><span class="tile-t">'+esc(it[0])+'</span></button>';return;}
-h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+(isCur?' cur-row':'')+'"'+(isCur&&/^#[0-9a-f]{6}$/i.test(it[15]||'')?' style="--acc:'+it[15]+'"':'')+'>'+poster(it[3],'w92')+'<div class="row-body"'+(Array.isArray(it[14])?' data-ep="'+esc(it[0])+'"':'')+'><div class="row-title">'+esc(it[0])+'</div><div class="row-sub">'+sub+(Array.isArray(it[14])?' <span class="ep-hint">'+(openEp[it[0]]?'▴':'☰')+'</span>':'')+'</div>'+schedHtml(it,s)+provHtml(it)+'<div class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></div></div><div class="row-btns">'+(done?'<button class="rw" type="button" data-t="'+esc(it[0])+'" data-r="1" title="Nochmal schauen" aria-label="Nochmal schauen">↻</button>':'')+(!done&&!isCur?'<button class="rw cur-set" type="button" data-c="'+esc(it[0])+'" title="Als aktuellen Titel setzen" aria-label="Als aktuellen Titel setzen">▶</button>':'')+(s>0?'<button type="button" data-t="'+esc(it[0])+'" data-d="-1" aria-label="Eine zurück">−</button>':'')+(done?'':'<button class="plus" type="button" data-t="'+esc(it[0])+'" data-d="1" aria-label="Gesehen">+</button>')+'</div></div>'+epListHtml(it,s);
+if(gridMode){h+='<button type="button" class="tile'+(done?' done':'')+(isCur?' cur-tile':'')+'" data-open="'+esc(it[0])+'" data-m="'+esc(it[0])+'">'+poster(it[3],'w185')+'<span class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></span><span class="tile-t">'+esc(it[0])+'</span></button>';return;}
+h+='<div class="row'+(done?' done':'')+(it[7]?' soon':'')+(isCur?' cur-row':'')+'"'+(isCur&&/^#[0-9a-f]{6}$/i.test(it[15]||'')?' style="--acc:'+it[15]+'"':'')+' data-m="'+esc(it[0])+'">'+poster(it[3],'w92')+'<div class="row-body"'+(Array.isArray(it[14])?' data-ep="'+esc(it[0])+'"':'')+'><div class="row-title">'+esc(it[0])+'</div><div class="row-sub">'+sub+(Array.isArray(it[14])?' <span class="ep-hint">'+(openEp[it[0]]?'▴':'☰')+'</span>':'')+'</div>'+schedHtml(it,s)+provHtml(it)+'<div class="bar"><i style="width:'+Math.round(s/it[1]*100)+'%"></i></div></div><div class="row-btns">'+(s>0?'<button type="button" data-t="'+esc(it[0])+'" data-d="-1" aria-label="Eine zurück">−</button>':'')+(done?'':'<button class="plus" type="button" data-t="'+esc(it[0])+'" data-d="1" aria-label="Gesehen">+</button>')+'</div></div>'+epListHtml(it,s);
 });
 if(h&&gridMode)h='<div class="grid">'+h+'</div>';
 $('list').innerHTML=h||'<div class="empty">'+(q||tagSel.length||readyOnly?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
@@ -590,11 +598,52 @@ if(eb){epTap(eb.getAttribute('data-ept'),Number(eb.getAttribute('data-k')));retu
 if(e.target.closest('a.lb'))return;
 var et=e.target.closest('[data-ep]');
 if(et){var en=et.getAttribute('data-ep');if(openEp[en])delete openEp[en];else openEp[en]=1;render();return;}
-var cb=e.target.closest('button[data-c]');
-if(cb){setCur(cb.getAttribute('data-c'));return;}
 var b=e.target.closest('button[data-t]');
-if(b){if(b.hasAttribute('data-r'))rewatch(b.getAttribute('data-t'));else tap(b.getAttribute('data-t'),Number(b.getAttribute('data-d')));}
+if(b){tap(b.getAttribute('data-t'),Number(b.getAttribute('data-d')));}
 });
+/* Schnellmenü: Titel (Zeile, Kachel, große Karte) lange drücken → Aktuell setzen / Folgen / Nochmal schauen / Letterboxd.
+   Ersetzt die früheren kleinen Knöpfe ▶ und ↻ in den Zeilen. Knöpfe (+/−, Folgen) und Links lösen es nicht aus. */
+var lpTimer=0,lpFired=false,lpX=0,lpY=0;
+function lpCancel(){clearTimeout(lpTimer);lpTimer=0;}
+document.addEventListener('pointerdown',function(e){
+var el=e.target.closest('[data-m]');
+if(!el)return;
+var bt=e.target.closest('button,a');
+if(bt&&!bt.hasAttribute('data-open'))return;
+lpFired=false;lpX=e.clientX;lpY=e.clientY;lpCancel();
+lpTimer=setTimeout(function(){lpTimer=0;lpFired=true;if(navigator.vibrate)navigator.vibrate(15);openMenu(el.getAttribute('data-m'));},480);
+});
+document.addEventListener('pointermove',function(e){if(lpTimer&&(Math.abs(e.clientX-lpX)>10||Math.abs(e.clientY-lpY)>10))lpCancel();});
+document.addEventListener('pointerup',lpCancel);
+document.addEventListener('pointercancel',lpCancel);
+document.addEventListener('contextmenu',function(e){if(e.target.closest('[data-m]'))e.preventDefault();});
+/* der Klick nach dem langen Drücken soll nichts weiter auslösen */
+document.addEventListener('click',function(e){if(lpFired){lpFired=false;e.stopPropagation();e.preventDefault();}},true);
+function openMenu(t){
+var it=null;(list.items||[]).forEach(function(x){if(x[0]===t)it=x;});
+if(!it)return;
+var s=seenOf(it),done=s>=it[1],isC=currentTitle()===t,u=lbUrl(it),b='';
+if(!done&&!isC)b+='<button type="button" data-mact="cur">▶ Als aktuellen Titel setzen</button>';
+if(Array.isArray(it[14]))b+='<button type="button" data-mact="ep">☰ Folgen '+(openEp[t]?'zuklappen':'anzeigen')+'</button>';
+if(done)b+='<button type="button" data-mact="rw">↻ Nochmal schauen</button>';
+if(u)b+='<a class="m-lb" href="'+u+'" target="_blank" rel="noopener">'+LBSVG+'<span>Bei Letterboxd öffnen</span></a>';
+var old=$('menu');if(old)old.remove();
+var d=document.createElement('div');
+d.id='menu';d.className='sheet-bg';
+d.innerHTML='<div class="sheet"><div class="sheet-t">'+esc(t)+'<small>'+(done?'✓ Fertig':s+'/'+it[1])+'</small></div>'+(b||'<div class="sheet-empty">Keine weiteren Optionen</div>')+'<button type="button" class="sheet-x" data-mact="x">Abbrechen</button></div>';
+d.addEventListener('click',function(e){
+e.stopPropagation();
+var a=e.target.closest('[data-mact]');
+if(e.target===d||e.target.closest('a.m-lb')){d.remove();return;}
+if(!a)return;
+var act=a.getAttribute('data-mact');
+d.remove();
+if(act==='cur')setCur(t);
+else if(act==='rw')rewatch(t);
+else if(act==='ep'){if(openEp[t])delete openEp[t];else openEp[t]=1;render();}
+});
+document.body.appendChild(d);
+}
 $('toastUndo').onclick=undo;
 $('filterBtn').onclick=function(){showAll=!showAll;this.classList.toggle('on',!showAll);render();};
 $('search').oninput=render;

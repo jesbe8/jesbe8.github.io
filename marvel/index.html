@@ -153,7 +153,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 <div class="tools"><input id="search" type="search" placeholder="Titel suchen …" autocomplete="off"><button id="filterBtn" class="chip on" type="button">Nur offene</button></div>
 <div id="tagBar" class="tagbar"></div>
 <div id="list"></div>
-<div class="foot"><div id="footInfo"></div><button id="resetKey" type="button">Schlüssel ändern</button><div>Bilder: TMDB</div></div>
+<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Bilder: TMDB</div></div>
 </div>
 <div id="toast" class="toast hidden"><span id="toastText"></span><button id="toastUndo" type="button">Rückgängig</button></div>
 
@@ -212,6 +212,8 @@ function lbUrl(it){var u=String(it[16]||'');return /^https:\/\/letterboxd\.com\/
 function lbAsk(it){
 var u=lbUrl(it);
 if(!u)return;
+/* Serien (mehr als 1 Folge): erst, wenn alle Staffeln mit demselben Letterboxd-Eintrag fertig sind */
+if(it[1]>1&&(list.items||[]).some(function(x){return x!==it&&x[16]===it[16]&&seenOf(x)<x[1];}))return;
 setTimeout(function(){
 var old=$('lbAsk');if(old)old.remove();
 var d=document.createElement('div');
@@ -338,7 +340,7 @@ function bgConfUrl(n){return location.origin+location.pathname.replace(/[^\/]*$/
 function saveBgConf(){
 if(!('caches' in window))return;
 caches.open('marvel-conf').then(function(c){
-if(token&&gist)return c.put(bgConfUrl('__conf'),new Response(JSON.stringify({token:token,gist:gist,api:API}),{headers:{'Content-Type':'application/json'}}));
+if(token&&gist)return c.put(bgConfUrl('__conf'),new Response(JSON.stringify({token:token,gist:gist,api:API,notify:ls('notify')==='1'?1:0}),{headers:{'Content-Type':'application/json'}}));
 return Promise.all([c.delete(bgConfUrl('__conf')),c.delete(bgConfUrl('__list'))]);
 }).catch(function(){});
 }
@@ -552,6 +554,22 @@ token='';
 $('setupMsg').textContent=e.message==='KEY'?'GitHub hat den Schlüssel abgelehnt – bitte neu kopieren.':e.message==='NOGIST'?'Kein Tracker-Speicher gefunden. Bitte zuerst am PC im Tracker „📱 Handy verbinden“ ausführen – mit demselben GitHub-Konto.':'Keine Verbindung – bitte Internet prüfen.';
 });
 };
+/* 🔔 Benachrichtigungen bei neuen Folgen/Releases (Android, installierte App; geprüft wird beim Aktualisieren im Hintergrund) */
+function notifyLabel(){var b=$('notifyBtn');if(!b)return;var ok=ls('notify')==='1'&&window.Notification&&Notification.permission==='granted';b.textContent=ok?'🔔 Benachrichtigungen: an':'🔕 Benachrichtigungen einschalten';}
+$('notifyBtn').onclick=function(){
+if(ls('notify')==='1'){ls('notify',null);saveBgConf();notifyLabel();infoToast('Benachrichtigungen aus');return;}
+if(!window.Notification||!navigator.serviceWorker){alert('Dieses Gerät/dieser Browser kann keine Benachrichtigungen für die App anzeigen.');return;}
+Notification.requestPermission().then(function(p){
+if(p!=='granted'){alert('Benachrichtigungen wurden nicht erlaubt. Du kannst sie in den App-Einstellungen von Android freigeben.');notifyLabel();return;}
+ls('notify','1');saveBgConf();registerBgSync();notifyLabel();
+infoToast('🔔 An – neue Folgen und Releases kommen als Benachrichtigung');
+});
+};
+notifyLabel();
+if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&typeof e.data.q==='string'&&e.data.q){$('search').value=e.data.q;render();window.scrollTo(0,0);}});
+(function(){var q=new URLSearchParams(location.search).get('q');if(q){$('search').value=q;history.replaceState(null,'',location.pathname);}})();
+function infoToast(m){$('toastText').textContent=m;$('toastUndo').style.display='none';$('toast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(function(){$('toast').classList.add('hidden');$('toastUndo').style.display='';},4000);}
+function infoToast(m){$('toastText').textContent=m;$('toastUndo').style.display='none';$('toast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(function(){$('toast').classList.add('hidden');$('toastUndo').style.display='';},4000);}
 $('resetKey').onclick=function(){
 if(openEvents().length&&!confirm('Es warten noch Häkchen auf den PC. Trotzdem den Schlüssel ändern? Die Häkchen bleiben erhalten.'))return;
 token='';gist='';ls('token',null);ls('gist',null);saveBgConf();render();

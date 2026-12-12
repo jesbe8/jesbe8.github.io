@@ -169,7 +169,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 <div class="tools"><input id="search" type="search" placeholder="Titel suchen …" autocomplete="off"><button id="filterBtn" class="chip on" type="button">Nur offene</button></div>
 <div id="tagBar" class="tagbar"></div>
 <div id="list"></div>
-<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Tipp: Titel lange drücken = mehr Optionen</div><div>Bilder: TMDB</div><div class="ver">Marvel Tracker v1.2<span id="pcVer"></span></div></div>
+<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Tipp: Titel lange drücken = mehr Optionen</div><div>Bilder: TMDB</div><div class="ver">Marvel Tracker v1.2.1<span id="pcVer"></span></div></div>
 </div>
 <div id="toast" class="toast hidden"><span id="toastText"></span><button id="toastUndo" type="button">Rückgängig</button></div>
 
@@ -459,7 +459,8 @@ if(h&&gridMode)h='<div class="grid">'+h+'</div>';
 $('list').innerHTML=h||'<div class="empty">'+(q||tagSel.length||readyOnly?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
 var wait=openEvents().length;
 /* eigene Version (beim Hochladen eingesetzt) mit der Version am PC vergleichen */
-var pv=$('pcVer');if(pv)pv.textContent=list&&list.av&&list.av!=='1.2'?' · PC hat v'+list.av+' – App schließen und neu öffnen':'';
+if(list&&list.av&&list.av!=='1.2.1'&&sessionStorage.getItem('mt_rl')!==list.av){sessionStorage.setItem('mt_rl',list.av);try{navigator.serviceWorker&&navigator.serviceWorker.getRegistration().then(function(g){if(g)g.update();});}catch(x){}setTimeout(function(){location.reload();},1500);}
+var pv=$('pcVer');if(pv)pv.textContent=list&&list.av&&list.av!=='1.2.1'?' · PC hat v'+list.av+' – App schließen und neu öffnen':'';
 $('footInfo').innerHTML='Stand vom PC: '+esc(when(list.at))+(wait?' · '+wait+(wait===1?' Häkchen wartet':' Häkchen warten')+' auf den nächsten Tracker-Start am PC':'');
 }
 function when(ts){
@@ -704,7 +705,7 @@ window.addEventListener('online',function(){if(token)flush();});
 render();
 runShortcut();
 if(token)flush();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(g){g.update();}).catch(function(){});
 if(token){saveBgConf();useBgList();registerBgSync();}
 </script>
 </body>

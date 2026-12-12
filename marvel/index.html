@@ -47,6 +47,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 .row.cur-row{border-color:rgba(232,189,98,.6);box-shadow:inset 3px 0 0 var(--acc,#e8bd62)}
 .row.cur-row[style*="--acc"]{border-color:color-mix(in srgb,var(--acc) 55%,transparent)}
 .row.cur-row[style*="--acc"] .bar i{background:var(--acc)}
+.cur.has-bd{background-size:cover;background-position:center right}
 .cur.has-acc{border-color:color-mix(in srgb,var(--acc) 60%,transparent);box-shadow:0 0 28px color-mix(in srgb,var(--acc) 22%,transparent)}
 .cur.has-acc .eyebrow,.cur.has-acc .ep-hint{color:var(--acc)}
 .cur.has-acc .bar i{background:var(--acc)}
@@ -168,7 +169,7 @@ button{font:inherit;border:0;cursor:pointer;color:inherit}
 <div class="tools"><input id="search" type="search" placeholder="Titel suchen …" autocomplete="off"><button id="filterBtn" class="chip on" type="button">Nur offene</button></div>
 <div id="tagBar" class="tagbar"></div>
 <div id="list"></div>
-<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Tipp: Titel lange drücken = mehr Optionen</div><div>Bilder: TMDB</div><div class="ver">Marvel Tracker v1.1<span id="pcVer"></span></div></div>
+<div class="foot"><div id="footInfo"></div><button id="notifyBtn" type="button"></button><br><button id="resetKey" type="button">Schlüssel ändern</button><div>Tipp: Titel lange drücken = mehr Optionen</div><div>Bilder: TMDB</div><div class="ver">Marvel Tracker v1.2<span id="pcVer"></span></div></div>
 </div>
 <div id="toast" class="toast hidden"><span id="toastText"></span><button id="toastUndo" type="button">Rückgängig</button></div>
 
@@ -349,6 +350,7 @@ var B='https://image.tmdb.org/t/p/',seen={},urls=[];
 var add=function(u){if(!seen[u]){seen[u]=1;urls.push(u);}};
 (list.items||[]).forEach(function(it){if(it[3]){add(B+'w92'+it[3]);add(B+'w185'+it[3]);}if(Array.isArray(it[8]))it[8].forEach(function(x){if(x[1])add(B+'w92'+x[1]);});});
 (list.rel||[]).forEach(function(r){if(r[2])add(B+'w780'+r[2]);});
+(list.items||[]).forEach(function(it){if(it[0]===list.cur&&it[17])add(B+'w780'+it[17]);});
 urls=urls.slice(0,800);
 caches.open('marvel-img-v1').then(function(c){
 var i=0;
@@ -402,7 +404,15 @@ $('toast').classList.remove('hidden');
 clearTimeout(toastTimer);toastTimer=setTimeout(function(){$('toast').classList.add('hidden');},5000);
 flush();
 }
+/* Statusleiste (Android) dezent in der Akzentfarbe des aktuellen Titels, sonst das normale Dunkel */
+function setTheme(acc){
+var m=document.querySelector('meta[name=theme-color]');if(!m)return;
+var c='#0b0b0f';
+if(acc){var a=parseInt(acc.slice(1),16),k=.3;c='#'+[16,8,0].map(function(s){var v=(a>>s)&255,b=s===0?15:11;return ('0'+Math.round(b+(v-b)*k).toString(16)).slice(-2);}).join('');}
+if(m.content!==c)m.content=c;
+}
 function render(){
+setTheme('');
 if(!token){$('setup').classList.remove('hidden');$('main').classList.add('hidden');setStatus('','Nicht verbunden');return;}
 $('setup').classList.add('hidden');$('main').classList.remove('hidden');
 if(!list){$('list').innerHTML='<div class="empty">Lade deine Liste …</div>';$('cur').innerHTML='';return;}
@@ -417,7 +427,9 @@ if(cur){
 var s=seenOf(cur),pct=Math.round(s/cur[1]*100);
 var film=cur[1]<=1;
 var acc=/^#[0-9a-f]{6}$/i.test(cur[15]||'')?cur[15]:'';
-$('cur').innerHTML='<div class="cur'+(acc?' has-acc':'')+'"'+(acc?' style="--acc:'+acc+'"':'')+' data-m="'+esc(cur[0])+'">'+poster(cur[3],'w185')+'<div class="cur-body"><span class="eyebrow">Aktueller Titel</span><div class="cur-title">'+esc(cur[0])+'</div><div class="cur-next">'+esc(epLabel(cur,s))+(nextEpName(cur,s)?' – '+esc(nextEpName(cur,s)):'')+' · '+s+'/'+cur[1]+rtHtml(cur,s)+(Array.isArray(cur[14])?' <button type="button" class="ep-toggle'+(openEp[cur[0]]?' on':'')+'" data-ep="'+esc(cur[0])+'">☰ Folgen</button>':'')+'</div>'+schedHtml(cur,s)+provHtml(cur)+'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="cur-btns"><button class="minus" type="button" data-t="'+esc(cur[0])+'" data-d="-1" aria-label="Eine zurück">−</button><button class="big" type="button" data-t="'+esc(cur[0])+'" data-d="1"'+(s>=cur[1]?' disabled style="opacity:.45"':'')+'>'+(film?'✓ Gesehen':'+1 Folge gesehen')+'</button></div></div></div>'+epListHtml(cur,s);
+setTheme(acc);
+var cbd=/^\/[\w.-]+$/.test(cur[17]||'')?cur[17]:'';
+$('cur').innerHTML='<div class="cur'+(acc?' has-acc':'')+(cbd?' has-bd':'')+'"'+(acc||cbd?' style="'+(acc?'--acc:'+acc+';':'')+(cbd?'background-image:linear-gradient(90deg,rgba(14,14,18,.95) 0%,rgba(14,14,18,.82) 45%,rgba(14,14,18,.45) 100%),url(https://image.tmdb.org/t/p/w780'+cbd+')':'')+'"':'')+' data-m="'+esc(cur[0])+'">'+poster(cur[3],'w185')+'<div class="cur-body"><span class="eyebrow">Aktueller Titel</span><div class="cur-title">'+esc(cur[0])+'</div><div class="cur-next">'+esc(epLabel(cur,s))+(nextEpName(cur,s)?' – '+esc(nextEpName(cur,s)):'')+' · '+s+'/'+cur[1]+rtHtml(cur,s)+(Array.isArray(cur[14])?' <button type="button" class="ep-toggle'+(openEp[cur[0]]?' on':'')+'" data-ep="'+esc(cur[0])+'">☰ Folgen</button>':'')+'</div>'+schedHtml(cur,s)+provHtml(cur)+'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="cur-btns"><button class="minus" type="button" data-t="'+esc(cur[0])+'" data-d="-1" aria-label="Eine zurück">−</button><button class="big" type="button" data-t="'+esc(cur[0])+'" data-d="1"'+(s>=cur[1]?' disabled style="opacity:.45"':'')+'>'+(film?'✓ Gesehen':'+1 Folge gesehen')+'</button></div></div></div>'+epListHtml(cur,s);
 }else $('cur').innerHTML='';
 var q=$('search').value.trim().toLowerCase();
 /* Tag-Filter (wie am PC: mindestens einer der gewählten Tags) */
@@ -447,7 +459,7 @@ if(h&&gridMode)h='<div class="grid">'+h+'</div>';
 $('list').innerHTML=h||'<div class="empty">'+(q||tagSel.length||readyOnly?'Nichts gefunden':'Alles geschaut 🎉')+'</div>';
 var wait=openEvents().length;
 /* eigene Version (beim Hochladen eingesetzt) mit der Version am PC vergleichen */
-var pv=$('pcVer');if(pv)pv.textContent=list&&list.av&&list.av!=='1.1'?' · PC hat v'+list.av+' – App schließen und neu öffnen':'';
+var pv=$('pcVer');if(pv)pv.textContent=list&&list.av&&list.av!=='1.2'?' · PC hat v'+list.av+' – App schließen und neu öffnen':'';
 $('footInfo').innerHTML='Stand vom PC: '+esc(when(list.at))+(wait?' · '+wait+(wait===1?' Häkchen wartet':' Häkchen warten')+' auf den nächsten Tracker-Start am PC':'');
 }
 function when(ts){
